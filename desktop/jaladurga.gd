@@ -1,8 +1,12 @@
 extends Node3D
 
-const GATE := Vector3(15, 0, 0)
+const GATE := Vector3(17, 0, 0)
 const DEPOT := Vector3(-17, 0, 0)
-const ROUTE := [Vector3(-17, 0, 0), Vector3(-5, 0, 0), Vector3(5, 0, 0), Vector3(17, 0, 0)]
+const FORD := 9.0
+const BANK := 5.2
+const WATER_RESERVE := 55.0
+const REPAIR_TIME := 4.5
+const UNLOAD_TIME := 3.0
 
 var rng := RandomNumberGenerator.new()
 var materials: Dictionary
@@ -19,8 +23,23 @@ var walk_position := Vector3(-13, 1.8, 3.8)
 var camera := Camera3D.new()
 var status := Label.new()
 var camera_button := Button.new()
+var hints := Label.new()
 var dispatch_button := Button.new()
 var held: Dictionary = {}
+var bridge_deck := Node3D.new()
+var bridge_debris := Node3D.new()
+var bridge_open := true
+var using_ford := false
+var finished := false
+var elapsed := 0.0
+var repair_left := 0.0
+var unloading := 0.0
+var timber := 2
+var course: Array[Vector3] = []
+var bridge_button := Button.new()
+var ford_button := Button.new()
+var repair_button := Button.new()
+var supplies := Label.new()
 
 func _ready() -> void:
 	rng.seed = 24662
@@ -162,14 +181,25 @@ func make_land() -> void:
 	water.shader = shader
 	river.material_override = water
 	add_child(river)
+	add_child(bridge_deck)
+	add_child(bridge_debris)
+	bridge_debris.visible = false
 	for side in [-1,1]:
 		block(Vector3(side*4.05,-0.11,0),Vector3(1.0,0.44,4),"trim")
+		block(Vector3(side*BANK,-0.08,FORD/2),Vector3(1.8,.14,FORD+2),"road")
+		for index in range(3):
+			var plank := block(Vector3(side*(4.1-index*.25),-.16,index*.17-.2),Vector3(.34,.17,2.1),"wood",bridge_debris)
+			plank.rotation.z = side*index*.10
 		for z in [-1.6,1.6]:
-			block(Vector3(0,0.24,z),Vector3(9.4,.15,.13),"wood")
+			block(Vector3(0,0.24,z),Vector3(9.4,.15,.13),"wood",bridge_deck)
 			for x in [-4.3,-2.2,0,2.2,4.3]:
-				block(Vector3(x,.08,z),Vector3(.17,1.05,.17),"wood")
+				block(Vector3(x,.08,z),Vector3(.17,1.05,.17),"wood",bridge_deck)
 	for index in range(27):
-		block(Vector3(-4.5+index*.34,-0.04,0),Vector3(.329,.18,3.05),"wood")
+		block(Vector3(-4.5+index*.34,-0.04,0),Vector3(.329,.18,3.05),"wood",bridge_deck)
+	block(Vector3(0,-.32,FORD),Vector3(9.5,.19,2.8),"trim")
+	for index in range(12):
+		oval(Vector3(-4.4+index*.8,-.25,FORD+1.23),Vector3(.47,.25,.43),"stone")
+		oval(Vector3(-4.4+index*.8,-.25,FORD-1.23),Vector3(.47,.25,.43),"stone")
 
 func tree(position: Vector3) -> void:
 	var trunk := column(position + Vector3(0,1.0,0),0.17,0.28,2.5,"wood")
@@ -288,8 +318,25 @@ func make_interface() -> void:
 	reset.text = "Restart"
 	reset.pressed.connect(restart)
 	buttons.add_child(reset)
-	status.text = "Q / E: rotate map   ·   C: switch view"
+	var orders := HBoxContainer.new()
+	stack.add_child(orders)
+	bridge_button.text = "Bridge"
+	bridge_button.pressed.connect(func(): choose_route(false))
+	orders.add_child(bridge_button)
+	ford_button.text = "Ford"
+	ford_button.pressed.connect(func(): choose_route(true))
+	orders.add_child(ford_button)
+	repair_button.text = "Repair · 2 timber"
+	repair_button.pressed.connect(repair_bridge)
+	orders.add_child(repair_button)
+	stack.add_child(supplies)
+	status.text = "Deliver water to Jaladurga."
 	stack.add_child(status)
+	hints.text = "Q / E: rotate  ·  C: change camera"
+	hints.add_theme_color_override("font_color",Color("#c1bba8"))
+	hints.add_theme_font_size_override("font_size",12)
+	stack.add_child(hints)
+	update_orders()
 	if OS.has_feature("web") and DisplayServer.is_touchscreen_available():
 		make_touch_controls(overlay)
 
@@ -310,26 +357,71 @@ func make_touch_controls(overlay: CanvasLayer) -> void:
 func moving(key: int) -> float:
 	return float(Input.is_physical_key_pressed(key) or held.has(key))
 
+func update_orders() -> void:
+	var can_route := not finished and cart.position.x < -BANK + .01
+	bridge_button.disabled = not can_route or not using_ford
+	ford_button.disabled = not can_route or using_ford
+	repair_button.disabled = not dispatched or bridge_open or repair_left > 0.0 or timber < 2
+	var water_left := maxi(0,ceili(WATER_RESERVE-elapsed))
+	supplies.text = "Water reserve %ss   ·   Timber %s   ·   Route: %s" % [water_left,timber,"Ford" if using_ford else "Bridge"]
+	supplies.modulate = Color("#ffc88b") if water_left <= 12 else Color.WHITE
+
+func choose_route(ford: bool) -> void:
+	using_ford = ford
+	if dispatched:
+		set_course()
+	status.text = "Cart routed via the ford." if ford else "Cart routed via the bridge."
+	update_orders()
+
+func repair_bridge() -> void:
+	if repair_button.disabled:
+		return
+	timber -= 2
+	repair_left = REPAIR_TIME
+	status.text = "Carpenters are repairing the bridge."
+	update_orders()
+
+func set_bridge(open: bool) -> void:
+	bridge_open = open
+	bridge_deck.visible = open
+	bridge_debris.visible = not open
+
+func set_course() -> void:
+	var crossing := FORD if using_ford else 0.0
+	course = [Vector3(-BANK,0,cart.position.z), Vector3(-BANK,0,crossing),
+		Vector3(BANK,0,crossing), Vector3(BANK,0,0), GATE]
+
 func dispatch() -> void:
 	dispatched = true
 	dispatch_button.disabled = true
+	set_course()
 	status.text = "Cart en route to Jaladurga."
+	update_orders()
 
 func restart() -> void:
 	moved = 0.0
+	elapsed = 0.0
+	unloading = 0.0
+	repair_left = 0.0
+	timber = 2
 	dispatched = false
+	finished = false
+	using_ford = false
+	course.clear()
+	set_bridge(true)
 	dispatch_button.disabled = false
 	cart.position = DEPOT
+	cart.rotation.y = 0
+	stop_legs()
 	for pivot in wheels:
 		pivot.rotation.z = 0.0
-	for limb in ox_legs:
-		limb.rotation.z = 0.0
 	status.text = "Cart back at the western granary."
+	update_orders()
 
 func toggle_camera() -> void:
 	tactical = not tactical
 	camera_button.text = "Ground view" if tactical else "Tactical view"
-	status.text = "Q / E: rotate map   ·   C: switch view" if tactical else "W A S D: walk   ·   Q / E: turn   ·   C: switch view"
+	hints.text = "Q / E: rotate  ·  C: change camera" if tactical else "WASD: walk  ·  Q / E: turn  ·  C: change camera"
 	update_camera()
 
 func update_camera() -> void:
@@ -360,36 +452,96 @@ func _process(delta: float) -> void:
 		var stride := forward * (moving(KEY_W)-moving(KEY_S))
 		stride += right * (moving(KEY_D)-moving(KEY_A))
 		var next := walk_position+stride.normalized()*delta*4.0
-		if absf(next.x)>=4.05 or absf(next.z)<=1.4:
+		if absf(next.x)>=4.05 or (bridge_open and absf(next.z)<=1.4) or absf(next.z-FORD)<=1.2:
 			walk_position = next.clamp(Vector3(-29,1.8,-22),Vector3(25,1.8,22))
 	update_camera()
 	move_cart(delta)
 
+func stop_legs() -> void:
+	for limb in ox_legs:
+		limb.rotation.z = 0.0
+
 func move_cart(delta: float) -> void:
 	if not dispatched:
 		return
-	var route_length: float = ROUTE[0].distance_to(ROUTE[-1])
-	moved = minf(route_length,moved+delta*1.65)
-	cart.position.x = DEPOT.x+moved
+	var before := elapsed
+	elapsed += delta
+	if before < 3.5 and elapsed >= 3.5:
+		set_bridge(false)
+		status.text = "The bridge is out. Repair it or use the ford."
+	if repair_left > 0.0:
+		repair_left = maxf(0.0,repair_left-delta)
+		if is_zero_approx(repair_left):
+			set_bridge(true)
+			status.text = "The bridge is open again."
+	if elapsed >= WATER_RESERVE:
+		dispatched = false
+		finished = true
+		stop_legs()
+		status.text = "The fort ran out of water. Restart to try again."
+		update_orders()
+		return
+	if course.is_empty():
+		unloading += delta
+		if unloading >= UNLOAD_TIME:
+			dispatched = false
+			finished = true
+			status.text = "Delivered. Jaladurga’s cistern is replenished."
+		else:
+			status.text = "Porters are unloading the water."
+		update_orders()
+		return
+	var target: Vector3 = course.front()
+	if not using_ford and not bridge_open and cart.position.x <= -BANK+.01 and target.x > 0:
+		stop_legs()
+		update_orders()
+		return
+	var offset := target - cart.position
+	var speed := 1.65 if using_ford and absf(cart.position.x) < BANK else 2.45
+	if offset.length() <= speed*delta:
+		moved += offset.length()
+		cart.position = target
+		course.pop_front()
+	else:
+		var step := offset.normalized()*speed*delta
+		moved += step.length()
+		cart.position += step
+	if offset.length_squared() > .001:
+		cart.rotation.y = atan2(-offset.z,offset.x)
 	for pivot in wheels:
 		pivot.rotation.z = -moved/.44
 	for index in range(ox_legs.size()):
 		ox_legs[index].rotation.z = sin(moved*6.6+PI*index)*.23
-	if moved >= route_length:
-		dispatched = false
-		for limb in ox_legs:
-			limb.rotation.z = 0.0
-		status.text = "Delivered. The cart has reached Jaladurga."
+	if course.is_empty():
+		stop_legs()
+	update_orders()
 
 func run_smoke_test() -> void:
 	assert(camera.projection == Camera3D.PROJECTION_ORTHOGONAL)
 	toggle_camera()
 	assert(camera.projection == Camera3D.PROJECTION_PERSPECTIVE)
 	dispatch()
-	move_cart(30.0)
-	assert(is_equal_approx(cart.position.x,ROUTE[-1].x))
-	assert(not dispatched)
+	for step in range(55):
+		move_cart(.1)
+	assert(not bridge_open and cart.position.x < 0)
+	repair_bridge()
+	for step in range(300):
+		move_cart(.1)
+	assert(finished and cart.position == GATE and timber == 0)
 	restart()
-	assert(cart.position == DEPOT)
-	print("Jaladurga scene, both cameras, cart delivery and restart passed.")
+	dispatch()
+	for step in range(55):
+		move_cart(.1)
+	choose_route(true)
+	for step in range(400):
+		move_cart(.1)
+	assert(finished and cart.position == GATE and not bridge_open and timber == 2)
+	restart()
+	dispatch()
+	for step in range(560):
+		move_cart(.1)
+	assert(finished and cart.position != GATE and elapsed >= WATER_RESERVE)
+	restart()
+	assert(cart.position == DEPOT and bridge_open)
+	print("Both cameras, bridge repair, ford reroute, supply failure, and restart passed.")
 	get_tree().quit()
