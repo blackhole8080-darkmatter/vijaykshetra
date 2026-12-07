@@ -27,3 +27,11 @@ The Kosika fixtures verify that the ford keeps the fort reachable after the brid
 The Last Crossing is now set in a fictional ancient Indian river valley, with central India in the late centuries BCE as the visual reference. Jaladurga is an invented setting. The fort and gameplay are stylized.
 
 Restock the fort with at least 12 water and 10 grain by the end of unloading. Hire porters for three coins to unload faster. Carpenters spend two timber and two turns repairing the bridge, and the ford slows the ox cart. A barricade costs one timber.
+
+## Jaladurga 3D on the web
+
+Open [Jaladurga 3D](https://blackhole8080-darkmatter.github.io/vijaykshetra/play3d/) online and wait for the scene to load before going offline. Use the same browser and link for offline play. The browser can clear downloaded site data.
+
+The web build uses Godot 4.5.1 in single-threaded Compatibility mode. With the matching export templates installed, run:
+
+    godot --headless --path desktop --export-release Web ../play3d/index.html
