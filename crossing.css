@@ -1,0 +1,1 @@
+header a{color:var(--gold)}.orders{display:grid;gap:6px}.orders button{text-align:left}fieldset{margin:14px 0 0;border:1px solid var(--line);border-radius:8px;display:flex;gap:12px;padding:8px 10px 12px}legend{color:var(--muted);padding:0 6px}#battlefield{background:#242d28}#status{min-height:4.5em}

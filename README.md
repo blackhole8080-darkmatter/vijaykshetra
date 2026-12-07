@@ -15,3 +15,9 @@ The game uses an isometric canvas and runs locally in the browser. The independe
     node export-map.js > map.json
     kosika test fort-check.kos
     kosika run fort-check.kos --workflow check_routes --input map.json
+
+## The Last Crossing
+
+The second mission adds a rotatable 2.5D map, engineer and guard orders, a fort checkpoint, and a convoy with two routes. Open [The Last Crossing](https://blackhole8080-darkmatter.github.io/vijaykshetra/crossing.html) from the mission link in River Fort. You can reopen the bridge with the engineer or switch the convoy to the ford while it is en route.
+
+The Kosika fixtures verify that the ford keeps the fort reachable after the bridge closes, and that closing both crossings isolates the fort.

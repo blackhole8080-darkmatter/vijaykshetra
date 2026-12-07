@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vijaykshetra · The Last Crossing</title>
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="crossing.css">
+<script src="bridge.js" defer></script>
+<script src="crossing.js" defer></script>
+</head>
+<body>
+<header><div class="brand">VIJAYKSHETRA</div><a href="index.html">River Fort</a><button id="restart">Restart</button></header>
+<main>
+<section class="brief"><h1>The Last Crossing</h1><p>Get the convoy from the west depot to the river fort. The bridge will go down during the mission.</p></section>
+<div class="layout">
+<section class="field" aria-label="Battlefield">
+<div class="hud"><span id="phase">Planning</span><span id="integrity"></span></div>
+<canvas id="battlefield" width="1120" height="680" aria-label="Rotatable terrain. Use the order buttons to command squads."></canvas>
+<div class="view"><button id="rotate">Rotate</button><button id="zoom">Zoom in</button></div>
+</section>
+<aside aria-label="Mission commands">
+<h2>Mission orders</h2>
+<p>Select a squad and click a land tile, or use its shortcut order.</p>
+<div class="orders">
+<button id="engineer" aria-pressed="true">Engineer squad</button>
+<button id="guard" aria-pressed="false">Guard squad</button>
+<button id="repair">Engineer to bridge</button>
+<button id="hold">Guard to fort</button>
+<button id="checkpoint">Build checkpoint · 1 crate</button>
+</div>
+<fieldset><legend>Convoy route</legend>
+<label><input name="crossing" type="radio" value="bridge" checked> Bridge</label>
+<label><input name="crossing" type="radio" value="ford"> Ford</label>
+</fieldset>
+<button id="dispatch" class="primary">Dispatch convoy</button>
+<p id="status" role="status"></p>
+</aside>
+</div>
+</main>
+</body>
+</html>

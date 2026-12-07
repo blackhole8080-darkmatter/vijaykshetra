@@ -50,3 +50,16 @@ test "a gate opening reconnects the well" {
   result = supplies({width: 3, height: 2, keep: 0, blocked: [1], farms: [3], wells: [5]})
   expect result.farm_reachable and result.well_reachable
 }
+
+// The convoy uses the same four-neighbour traversal as the fort supply check.
+test "the convoy can reach the fort with the bridge out" {
+  map = {width: 13, height: 9, keep: 53, blocked: [6, 19, 32, 45, 58, 71, 97, 110], farms: [63], wells: [84]}
+  report = supplies(map)
+  expect report.farm_reachable and report.well_reachable
+}
+
+test "closing both crossings isolates the fort" {
+  map = {width: 13, height: 9, keep: 53, blocked: [6, 19, 32, 45, 58, 71, 84, 97, 110], farms: [63], wells: [63]}
+  report = supplies(map)
+  expect not report.farm_reachable and not report.well_reachable
+}
