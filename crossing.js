@@ -7,6 +7,7 @@ let mission = newMission();
 let selected = "engineer";
 let camera = 0;
 let zoom = false;
+let perspective = false;
 let granaryMarked = false;
 let routeGuide = {key:null, tiles:[]};
 let hitTiles = [];
@@ -46,7 +47,7 @@ function unitPose(name, now) {
 }
 
 function fitViewport(width, height) {
-  const scale = Math.min(width / 1200, Math.max(1, height - 108) / 680);
+  const scale = Math.min(width / (perspective ? 1290 : 1200), Math.max(1, height - 108) / 680);
   return { scale, x: (width - 1120 * scale) / 2, y: (height - 680 * scale) / 2 };
 }
 
@@ -54,9 +55,12 @@ function project(x,y,z=0) {
   const turn = Math.PI / 4 + camera * Math.PI / 2;
   const dx = x-6, dy = y-4;
   const scale = zoom ? 1.16 : 1;
+  const horizontal = dx*Math.cos(turn)-dy*Math.sin(turn);
+  const depth = dx*Math.sin(turn)+dy*Math.cos(turn);
+  const foreshorten = perspective ? 29/(29-depth) : 1;
   return [
-    560+(dx*Math.cos(turn)-dy*Math.sin(turn))*75*scale,
-    337+((dx*Math.sin(turn)+dy*Math.cos(turn))*39-z*62)*scale,
+    560+horizontal*75*scale*foreshorten,
+    337+(depth*(perspective?30:39)-z*(perspective?72:62))*scale*foreshorten,
   ];
 }
 
@@ -105,7 +109,7 @@ function terrainTile(x,y,seconds) {
     ink.lineTo(...project(x+.21,y+ripple+.06,height));
     ink.stroke();
   }
-  hitTiles.push({x,y,at:project(x,y,height)});
+  hitTiles.push({x,y,corners});
 }
 
 function caption(x,y,z,text,highlight=false) {
@@ -306,17 +310,30 @@ document.querySelectorAll('input[name="crossing"]').forEach((input) => {
     render();
   };
 });
+function containsPoint(corners, x, y) {
+  return corners.every(([ax,ay],index) => {
+    const [bx,by] = corners[(index+1)%corners.length];
+    return (bx-ax)*(y-ay)-(by-ay)*(x-ax) >= -.001;
+  });
+}
+
 canvas.onpointerdown = (event) => {
   const box=canvas.getBoundingClientRect();
   const x=(event.clientX-box.left-viewport.x)/viewport.scale;
   const y=(event.clientY-box.top-viewport.y)/viewport.scale;
-  const tile=hitTiles.find((point) => Math.abs(x-point.at[0])/(zoom?62:53)+Math.abs(y-point.at[1])/(zoom?32:28)<1);
+  const tile=hitTiles.findLast((tile) => containsPoint(tile.corners,x,y));
   if (tile) giveOrder(selected,[tile.x,tile.y]);
 };
 find("locate-granary").onclick = (event) => {
   granaryMarked = !granaryMarked;
   event.currentTarget.setAttribute("aria-pressed",String(granaryMarked));
   if (granaryMarked && zoom) find("zoom").click();
+  draw();
+};
+find("camera-mode").onclick = (event) => {
+  perspective = !perspective;
+  event.currentTarget.setAttribute("aria-pressed",String(perspective));
+  event.currentTarget.textContent = perspective ? "2.5D view" : "3D view";
   draw();
 };
 find("rotate").onclick = () => { camera=(camera+1)%4; draw(); };

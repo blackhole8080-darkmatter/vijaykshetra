@@ -138,13 +138,36 @@ function drawDwelling(x,y) {
   polygon([[a-3,b+4],[a-3,b-4],[a+4,b-4],[a+4,b+4]],"#67462f");
 }
 
+function roundBastion(x,y) {
+  const count=16;
+  const ring=(radius,z)=>Array.from({length:count},(_,index)=>{
+    const angle=index*2*Math.PI/count;
+    return project(x+radius*Math.cos(angle),y+radius*Math.sin(angle),z);
+  });
+  const base=ring(.47,.20), rim=ring(.44,.67);
+  const walls=base.map((point,index)=>({index,depth:(point[1]+base[(index+1)%count][1])/2}));
+  walls.sort((a,b)=>a.depth-b.depth);
+  for (const {index} of walls) {
+    const next=(index+1)%count;
+    const shade=["#92523c","#a96346","#b57555","#a15b41"][Math.floor(index/4)];
+    polygon([base[index],base[next],rim[next],rim[index]],shade);
+  }
+  polygon(rim,"#cc936b","#e1a97b");
+  for (let index=0;index<count;index+=2) {
+    const angle=index*2*Math.PI/count;
+    slab(x+.35*Math.cos(angle),y+.35*Math.sin(angle),.12,.12,.13,"#d4a074",["#96553d","#b47352"],.65);
+  }
+}
+
 function drawRampart(x,y,tower) {
-  const stone=["#937452","#ac8c67"];
-  const top=tower?.64:.32;
-  slab(x,y,.98,.98,.30,"#c4a77d",stone);
-  if (tower) slab(x,y,.82,.82,.34,"#c9ac85",stone,.30);
+  const stone=["#995e46","#b77c58"];
+  slab(x,y,.98,.98,.30,"#cd956c",stone);
+  if (tower) {
+    roundBastion(x,y);
+    return;
+  }
   for (const [dx,dy] of [[-.35,-.35],[-.35,.35],[.35,-.35],[.35,.35]]) {
-    slab(x+dx,y+dy,.14,.14,.13,"#dfc196",stone,top);
+    slab(x+dx,y+dy,.14,.14,.13,"#dfae82",stone,.32);
   }
   for (let line=1;line<=2;line++) {
     const z=line*.10;
