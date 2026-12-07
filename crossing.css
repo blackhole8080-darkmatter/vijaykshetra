@@ -33,3 +33,5 @@ legend{color:var(--muted);padding:0 6px}
   .mission-copy,.order-panel p,.orders{grid-column:1/-1}
   .order-panel{grid-template-columns:minmax(0,1fr)}
 }
+.map-controls #locate-granary{border-color:#b19860;color:#f2d394}
+@media(max-width:420px){.map-controls{flex-wrap:wrap;justify-content:flex-end}}

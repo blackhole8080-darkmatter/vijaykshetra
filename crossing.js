@@ -7,6 +7,8 @@ let mission = newMission();
 let selected = "engineer";
 let camera = 0;
 let zoom = false;
+let granaryMarked = false;
+let routeGuide = {key:null, tiles:[]};
 let hitTiles = [];
 let viewport = { scale: 1, x: 0, y: 0 };
 const TURN_MS = 850;
@@ -106,14 +108,14 @@ function terrainTile(x,y,seconds) {
   hitTiles.push({x,y,at:project(x,y,height)});
 }
 
-function caption(x,y,z,text) {
+function caption(x,y,z,text,highlight=false) {
   const [a,b] = project(x,y,z);
   ink.font="600 13px system-ui";
   ink.textAlign="center";
   const w = ink.measureText(text).width+14;
-  ink.fillStyle="#151c18";
+  ink.fillStyle=highlight?"#dcb16b":"#151c18";
   ink.fillRect(a-w/2,b-14,w,20);
-  ink.fillStyle="#f5e6ca";
+  ink.fillStyle=highlight?"#242019":"#f5e6ca";
   ink.fillText(text,a,b+1);
 }
 
@@ -143,6 +145,30 @@ function draw(now=performance.now()) {
   for (let y=0;y<HEIGHT;y++) for (let x=0;x<WIDTH;x++) tiles.push([x,y]);
   tiles.sort((a,b) => project(...a)[1]-project(...b)[1]);
   for (const [x,y] of tiles) terrainTile(x,y,seconds);
+  const crossing = mission.route==="bridge" ? BRIDGE : FORD;
+  const waiting = mission.route==="bridge" && !mission.bridge;
+  if (!mission.convoy.crossed && mission.phase!=="lost") {
+    const from = mission.convoy.at;
+    const goal = waiting ? [5,2] : crossing;
+    const key = [mission.route,mission.bridge,...from].join();
+    if (routeGuide.key!==key) {
+      const tiles = [from,...path(from,goal,mission.bridge)];
+      if (!waiting) tiles.push(...path(crossing,FORT,mission.bridge));
+      routeGuide = {key,tiles};
+    }
+    ink.setLineDash([6,5]);
+    artLine(routeGuide.tiles.map(([x,y])=>project(x,y,.025)),waiting?"#c58953":"#ebc789",2);
+    ink.setLineDash([]);
+  }
+  if (granaryMarked) {
+    const [a,b]=project(...DEPOT,0);
+    ink.strokeStyle="#f8d77f";
+    ink.lineWidth=3;
+    ink.beginPath();
+    ink.ellipse(a,b,39+Math.sin(seconds*4)*4,21,0,0,2*Math.PI);
+    ink.stroke();
+    ink.lineWidth=1;
+  }
   const actors = unitKeys.map((name) => ({name,...unitPose(name,now)}));
   const sandstone = ["#8d775b","#ad916d"];
   for (const [x,y] of tiles) {
@@ -156,13 +182,11 @@ function draw(now=performance.now()) {
       }
     }
     if (same([x,y],FORD)) slab(x,y,1,.75,.08,"#8b967f",["#6d7868","#777c65"],-.07);
-    if (same([x,y],DEPOT)) {
-      slab(x,y,.76,.66,.31,"#a99771",sandstone);
-      slab(x-.26,y-.23,.24,.25,.20,"#c1ad83",sandstone,.31);
-    }
-    if (x>=10 && y>=2 && y<=6 && (x===12 || y===2 || y===6) && x!==11) {
-      slab(x,y,.96,.96,.34,"#c1a47d",sandstone);
-      if (x===12 && (y===2 || y===6)) slab(x,y,.79,.79,.35,"#d4b68a",sandstone,.34);
+    if (same([x,y],DEPOT)) drawGranary(x,y);
+    if (((x===1 || x===2) && (y===2 || y===6)) || (x===9 && y===6)) drawFarm(x,y,seconds);
+    if ((x===2 && y===3) || (x===3 && y===5) || (x===10 && y===3)) drawDwelling(x,y);
+    if (x>=10 && y>=2 && y<=6 && (x===12 || y===2 || y===6)) {
+      drawRampart(x,y,x!==11 && (y===2 || y===6));
     }
     if (same([x,y],FORT)) {
       if (mission.unloadProgress > 0 && mission.unloadProgress < 5) {
@@ -207,7 +231,7 @@ function draw(now=performance.now()) {
   }
   const focus = actors.find((actor) => actor.name===selected);
   if (focus) caption(focus.x,focus.y,.49,UNIT_NAMES[selected]);
-  caption(...DEPOT,.75,"WEST GRANARY");
+  caption(...DEPOT,.99,"WEST GRANARY · START",true);
   caption(...BRIDGE,.48,mission.bridge?"BRIDGE":"BRIDGE OUT");
   caption(...FORD,.46,"FORD");
   caption(...FORT,1.06,"JALADURGA");
@@ -280,6 +304,12 @@ canvas.onpointerdown = (event) => {
   const y=(event.clientY-box.top-viewport.y)/viewport.scale;
   const tile=hitTiles.find((point) => Math.abs(x-point.at[0])/(zoom?62:53)+Math.abs(y-point.at[1])/(zoom?32:28)<1);
   if (tile) giveOrder(selected,[tile.x,tile.y]);
+};
+find("locate-granary").onclick = (event) => {
+  granaryMarked = !granaryMarked;
+  event.currentTarget.setAttribute("aria-pressed",String(granaryMarked));
+  if (granaryMarked && zoom) find("zoom").click();
+  draw();
 };
 find("rotate").onclick = () => { camera=(camera+1)%4; draw(); };
 find("zoom").onclick = () => { zoom=!zoom; find("zoom").textContent=zoom?"Zoom out":"Zoom in"; draw(); };

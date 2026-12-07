@@ -96,3 +96,59 @@ function drawFortDetail(x,y) {
   const [a,b]=project(x,y+.35,.27);
   polygon([[a-7,b+8],[a-7,b-1],[a,b-7],[a+7,b-1],[a+7,b+8]],"#503a2c");
 }
+
+function pitchedRoof(x,y,w,d,eave,rise) {
+  const [l,r,f,b]=[x-w/2,x+w/2,y-d/2,y+d/2];
+  const front=project(r,y,eave+rise), back=project(l,y,eave+rise);
+  polygon([project(l,b,eave),project(r,b,eave),front,back],"#a9593c","#73432e");
+  polygon([project(l,f,eave),project(r,f,eave),front,back],"#cd8452","#73432e");
+  polygon([project(r,f,eave),project(r,b,eave),front],"#b47552","#73432e");
+  artLine([back,front],"#e0a16c",1.3);
+}
+
+function drawGranary(x,y) {
+  const masonry=["#977454","#b69069"];
+  slab(x,y,.94,.87,.13,"#d4ba91",masonry);
+  slab(x,y,.78,.70,.38,"#c4a682",masonry,.13);
+  pitchedRoof(x,y,.92,.84,.51,.29);
+  for (const offset of [-.25,.25]) {
+    const [a,b]=project(x+offset,y+.36,.34);
+    polygon([[a-4,b+4],[a-4,b-4],[a+4,b-4],[a+4,b+4]],"#533926");
+  }
+  slab(x-.26,y+.41,.18,.13,.14,"#d7ad71",["#9a7046","#af8757"],.02);
+  slab(x+.06,y+.46,.17,.13,.13,"#d7ad71",["#9a7046","#af8757"],.01);
+}
+
+function drawFarm(x,y,seconds) {
+  polygon([project(x-.42,y-.40,.01),project(x+.42,y-.40,.01),project(x+.42,y+.40,.01),project(x-.42,y+.40,.01)],"#8f7549","#b29b6b");
+  for (let row=-3;row<=3;row++) {
+    const offset=row*.10;
+    artLine([project(x-.36,y+offset,.018),project(x+.36,y+offset,.018)],row%2?"#bba65d":"#a69451",2);
+    for (let plant=-2;plant<=2;plant++) {
+      const sway=Math.sin(seconds*2+row+plant)*.015;
+      artLine([project(x+plant*.14,y+offset,.02),project(x+plant*.14+sway,y+offset,.065)],"#d2b968",1);
+    }
+  }
+}
+
+function drawDwelling(x,y) {
+  slab(x,y,.49,.43,.28,"#c6a37b",["#95744f","#ac8c68"]);
+  pitchedRoof(x,y,.58,.54,.27,.15);
+  const [a,b]=project(x,y+.22,.13);
+  polygon([[a-3,b+4],[a-3,b-4],[a+4,b-4],[a+4,b+4]],"#67462f");
+}
+
+function drawRampart(x,y,tower) {
+  const stone=["#937452","#ac8c67"];
+  const top=tower?.64:.32;
+  slab(x,y,.98,.98,.30,"#c4a77d",stone);
+  if (tower) slab(x,y,.82,.82,.34,"#c9ac85",stone,.30);
+  for (const [dx,dy] of [[-.35,-.35],[-.35,.35],[.35,-.35],[.35,.35]]) {
+    slab(x+dx,y+dy,.14,.14,.13,"#dfc196",stone,top);
+  }
+  for (let line=1;line<=2;line++) {
+    const z=line*.10;
+    artLine([project(x-.48,y+.495,z),project(x+.48,y+.495,z)],"#715940",.8);
+    artLine([project(x+.495,y-.48,z),project(x+.495,y+.48,z)],"#715940",.8);
+  }
+}
