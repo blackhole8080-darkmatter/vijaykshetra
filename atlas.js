@@ -3,12 +3,54 @@
 const SIZE = 26;
 const WORLD_SIZE = 60;
 const SITES = {
-  river:[28,29], jungle:[45,31], volcano:[44,14], ocean:[53,46],
-  hills:[20,18], plateau:[35,17], desert:[16,35], lake:[35,33],
-  wetland:[36,44], grassland:[23,42], alpine:[30,10],
+  river:[28,33], jungle:[46,28], volcano:[24,36], ocean:[40,50],
+  hills:[32,21], plateau:[28,42], desert:[17,22], lake:[30,47],
+  wetland:[41,32], grassland:[35,27], alpine:[28,15],
 };
+const SITE_NAMES = {
+  river:"Jaladurga", jungle:"Mahāvana", volcano:"Agniśilā", ocean:"Ratnadvīpa",
+  hills:"Śailamālā", plateau:"Dakṣiṇapatha", desert:"Marusthala", lake:"Nīlasaras",
+  wetland:"Padmavana", grassland:"Sasyakṣetra", alpine:"Himakūṭa",
+};
+
+// Stylized campaign geography. Coordinates are map tiles, with north at the top.
+const MAINLAND = [
+  [15,10],[21,8],[23,11],[29,14],[34,17],[40,20],[45,19],[50,15],
+  [55,15],[54,20],[51,22],[49,27],[46,30],[45,35],[42,36],[42,32],
+  [40,35],[35,39],[33,43],[33,48],[31,52],[29,53],[26,49],[23,44],
+  [22,40],[19,34],[18,30],[14,31],[10,28],[12,24],[13,19],[16,15],
+];
+const SOUTHERN_ISLAND = [[33,51],[35,51],[37,55],[36,58],[33,58],[32,55]];
+const RIVERS = [
+  [[23,13],[20,17],[19,21],[16,24],[14,27],[11,28]],
+  [[27,15],[26,19],[29,22],[33,24],[37,25],[40,28],[41,32],[42,34]],
+  [[50,18],[49,21],[45,23],[43,26],[41,30],[42,34]],
+  [[32,32],[29,33],[25,32],[21,33],[19,34]],
+  [[24,39],[27,40],[30,40],[35,39]],
+];
+
+function insideCoast(x,y,coast) {
+  let inside=false;
+  for (let i=0,j=coast.length-1;i<coast.length;j=i++) {
+    const [ax,ay]=coast[i], [bx,by]=coast[j];
+    if ((ay>y)!==(by>y) && x<(bx-ax)*(y-ay)/(by-ay)+ax) inside=!inside;
+  }
+  return inside;
+}
+
+function distanceToPath(x,y,path) {
+  let nearest=Infinity;
+  for (let i=1;i<path.length;i++) {
+    const [ax,ay]=path[i-1], [bx,by]=path[i];
+    const dx=bx-ax, dy=by-ay;
+    const t=Math.max(0,Math.min(1,((x-ax)*dx+(y-ay)*dy)/(dx*dx+dy*dy)));
+    nearest=Math.min(nearest,Math.hypot(x-ax-t*dx,y-ay-t*dy));
+  }
+  return nearest;
+}
+
 const REGIONS = {
-  world:["World Atlas","Select a region on the map or in the region list.",["#596b46","#84844e","#b09666"]],
+  world:["Indian Campaign","Explore the snowy north, western desert, river plains and southern uplands. Select a region to open its terrain preview.",["#596b46","#84844e","#b09666"]],
   river: ["Jaladurga River Valley","A river separates the west granary from the fort. A bridge and a ford connect the banks.",["#51663d","#758053","#9b9767"]],
   jungle: ["Jungle","Dense canopy confines movement to riverbanks and clearings.",["#244935","#3d6946","#638055"]],
   volcano: ["Volcanic Highlands","Dark lava fields surround a steep caldera.",["#433d39","#625550","#81716a"]],
@@ -58,18 +100,31 @@ function terrain(key,x,y) {
 }
 
 function worldTerrain(x,y) {
-  const shape = 1-Math.hypot((x-30)/26,(y-28)/25);
-  const texture = noise(x*.13+2,y*.13+3);
-  const stream = Math.abs(x-(29+4*Math.sin(y*.16)));
-  const river = Math.max(0,1.15-stream)*.54;
-  const z = shape*2.7 + (texture-.53)*1.8 - .45 - river;
-  let biome = "grassland", closest = Infinity;
-  for (const [region,[sx,sy]] of Object.entries(SITES)) {
-    if (region==="ocean") continue;
-    const distance = Math.hypot(sx-x,sy-y);
-    if (distance<closest) { closest=distance; biome=region; }
+  const texture=noise(x*.23,y*.23);
+  const shoreX=x+(texture-.5)*1.5;
+  const shoreY=y+(noise(x*.21+9,y*.21)-.5)*1.5;
+  if (!insideCoast(shoreX,shoreY,MAINLAND) && !insideCoast(shoreX,shoreY,SOUTHERN_ISLAND)) {
+    const island=Math.hypot(x-40,y-50)<1 || Math.hypot(x-41,y-53)<.7;
+    return island ? {z:.24,biome:"ocean"} : {z:-.65,biome:"ocean"};
   }
-  return {z,biome,lava:biome==="volcano" && closest<1.5};
+  const ridge=distanceToPath(x,y,[[16,10],[22,12],[30,16],[39,20],[47,18],[52,16]]);
+  const mountain=Math.max(0,1-ridge/4.4);
+  const river=Math.min(...RIVERS.map(path=>distanceToPath(x,y,path)));
+  if (mountain>.35) return {z:.5+mountain*(1.55+texture*1.6),biome:"alpine"};
+  if (x<21 && y<28) return {z:.23+texture*.41,biome:"desert",river:river<.65};
+  if (x>39 && y>28 && y<36) return {z:.10+texture*.23,biome:"wetland",river:river<.85};
+  if (x>43) return {z:.35+texture*.65,biome:"jungle",river:river<.68};
+  const lake=Math.hypot((x-30)*1.25,y-47);
+  if (lake<1.6) return {z:lake<.83 ? -.22 : .16,biome:"lake"};
+  const basalt=Math.hypot(x-24,y-36);
+  if (basalt<2) return {z:.65+(2-basalt)*.49+texture*.31,biome:"volcano"};
+  const plateau=y>34 && x>22 && x<33;
+  const foothills=mountain>.08;
+  return {
+    z:river<.8 ? .12 : .21+texture*(plateau?1.32:foothills?.85:.30),
+    biome:plateau?"plateau":foothills?"hills":river<1.6?"river":"grassland",
+    river:river<.68,
+  };
 }
 
 function regionMesh(key) {
@@ -80,7 +135,7 @@ function regionMesh(key) {
   for(let y=0;y<size;y++) for(let x=0;x<size;x++){
     const points=[rows[y][x],rows[y][x+1],rows[y+1][x+1],rows[y+1][x]];
     const z=points.reduce((sum,p)=>sum+p.z,0)/4;
-    tiles.push({x,y,z,water:z<0,lava:points.some(p=>p.lava),shade:hash(x,y),points,biome:points[0].biome||key});
+    tiles.push({x,y,z,water:z<0,lava:points.some(p=>p.lava),river:points.filter(p=>p.river).length>=2,shade:hash(x,y),points,biome:points[0].biome||key});
   }
   return tiles;
 }
@@ -155,9 +210,9 @@ if(typeof document!=="undefined") {
     background.addColorStop(0,"#59634e");
     background.addColorStop(1,"#17241f");
     ctx.fillStyle=background;ctx.fillRect(0,0,w,h);
-    const angle=Math.PI/4+rotation,c=Math.cos(angle),s=Math.sin(angle);
+    const angle=(key==="world" ? 0 : Math.PI/4)+rotation,c=Math.cos(angle),s=Math.sin(angle);
     const size=key==="world" ? WORLD_SIZE : SIZE;
-    const scale=Math.min(w/(size*1.65),h/(size*1.12))*zoom;
+    const scale=Math.min(w/(size*1.65),h/(size*(key==="world"?.83:1.12)))*zoom;
     const project=(x,y,z)=>{
       const dx=x-size/2,dy=y-size/2,depth=dx*s+dy*c;
       const lens=perspective?(size*2.55)/(size*2.55-depth):1;
@@ -170,7 +225,7 @@ if(typeof document!=="undefined") {
       const corners=[[x,y],[x+1,y],[x+1,y+1],[x,y+1]];
       const screen=corners.map(([a,b],i)=>project(a,b,heights[i]));
       const land=REGIONS[tile.biome][2];
-      const hue=water?(z<-.38?"#275b66":"#487f7e"):lava?"#dc7443":tile.biome==="alpine"&&z>(key==="world"?1.2:2.65)?"#dedfd3":land[Math.min(2,Math.floor(shade*3))];
+      const hue=water?(z<-.38?"#275b66":"#487f7e"):tile.river?"#4d8584":lava?"#dc7443":tile.biome==="alpine"&&z>(key==="world"?1.2:2.65)?"#dedfd3":land[Math.min(2,Math.floor(shade*3))];
       polygon(screen,hue);
       if(!water&&!lava){
         const slope=heights[0]+heights[1]-heights[2]-heights[3];
@@ -225,8 +280,9 @@ if(typeof document!=="undefined") {
     if (region==="world") return;
     const marker=document.createElement("button");
     marker.dataset.region=region;
-    marker.setAttribute("aria-label",shortNames[region]);
-    marker.title=shortNames[region];
+    marker.setAttribute("aria-label",SITE_NAMES[region]+" · "+shortNames[region]);
+    marker.title=SITE_NAMES[region]+" · "+shortNames[region];
+    marker.dataset.label=SITE_NAMES[region];
     marker.onclick=()=>select(region);
     markers.append(marker);
   });

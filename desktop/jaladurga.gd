@@ -47,6 +47,8 @@ var perf_timer := 0.0
 var hud_state: Array = []
 var prop_batches := 0
 var prop_instances := 0
+var horse_heads: Array[Node3D] = []
+var stable_time := 0.0
 
 func _ready() -> void:
 	rng.seed = 24662
@@ -56,6 +58,9 @@ func _ready() -> void:
 	make_fort()
 	make_market()
 	make_cart()
+	make_garrison()
+	make_horse(Vector3(-10,0,4.35),0.18)
+	make_horse(Vector3(-7.3,0,-4.1),-0.34)
 	add_child(camera)
 	camera.current = true
 	camera.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
@@ -80,6 +85,8 @@ func prepare_materials() -> void:
 		"red": make_material(Color("#a94436"), 0.93, 0.4),
 		"leaves": make_material(Color("#475436"), 0.98, 1.2),
 		"cream": make_material(Color("#bfa47b"), 0.94, 0.6),
+		"skin": make_material(Color("#965e40"), 0.94, 0.0),
+		"horse": make_material(Color("#754631"), 0.94, 0.35),
 		"iron": make_material(Color("#4b4641"), 0.45, 0.3),
 	}
 
@@ -231,7 +238,7 @@ func make_land() -> void:
 		oval(Vector3(-4.4+index*.8,-.25,FORD+1.23),Vector3(.47,.25,.43),"stone")
 		oval(Vector3(-4.4+index*.8,-.25,FORD-1.23),Vector3(.47,.25,.43),"stone")
 
-func add_prop_batch(mesh: Mesh, surface: String, transforms: Array[Transform3D]) -> void:
+func add_prop_batch(mesh: Mesh, surface: String, transforms: Array[Transform3D], scenery := true) -> void:
 	if transforms.is_empty():
 		return
 	var instances := MultiMesh.new()
@@ -248,8 +255,9 @@ func add_prop_batch(mesh: Mesh, surface: String, transforms: Array[Transform3D])
 	batch.multimesh = instances
 	batch.material_override = materials[surface]
 	add_child(batch)
-	prop_batches += 1
-	prop_instances += transforms.size()
+	if scenery:
+		prop_batches += 1
+		prop_instances += transforms.size()
 
 func make_fort() -> void:
 	for side in [-1,1]:
@@ -326,6 +334,65 @@ func make_cart() -> void:
 			block(Vector3(0,-.24,0),Vector3(.088,.50,.092),"wood",leg)
 			ox_legs.append(leg)
 	block(Vector3(.76,.71,0),Vector3(1.36,.1,.12),"wood",cart)
+
+func make_garrison() -> void:
+	var box := BoxMesh.new()
+	var sphere := SphereMesh.new()
+	sphere.radial_segments = 12
+	sphere.rings = 7
+	var shield := CylinderMesh.new()
+	shield.radial_segments = 12
+	var ranks: Array[Vector3] = []
+	for flank in [-1,1]:
+		for row in range(2):
+			for file in range(3):
+				ranks.append(Vector3(11.9 + row * .88, 0, flank * (2.65 + file * .92)))
+	# One batch for each repeated part across both formations.
+	guard_part(box, "indigo", ranks, Vector3(0,1.10,0), Vector3(.3,.72,.48))
+	guard_part(box, "linen", ranks, Vector3(-.02,.92,0), Vector3(.34,.17,.50))
+	guard_part(sphere, "skin", ranks, Vector3(0,1.57,0), Vector3(.28,.34,.30))
+	guard_part(sphere, "cream", ranks, Vector3(0,1.72,0), Vector3(.34,.19,.35))
+	for side in [-1,1]:
+		guard_part(box, "wood", ranks, Vector3(0,.37,side*.13), Vector3(.15,.83,.14))
+		guard_part(box, "skin", ranks, Vector3(-.03,1.13,side*.29), Vector3(.15,.47,.13))
+	guard_part(shield, "red", ranks, Vector3(-.23,1.02,-.26), Vector3(.56,.08,.56), PI/2)
+	guard_part(box, "wood", ranks, Vector3(-.14,1.10,.33), Vector3(.045,2.13,.045))
+	guard_part(sphere, "iron", ranks, Vector3(-.14,2.22,.33), Vector3(.08,.23,.09))
+
+func guard_part(mesh: Mesh, surface: String, ranks: Array[Vector3], offset: Vector3,
+		dimensions: Vector3, tilt := 0.0) -> void:
+	var basis := Basis(Vector3.BACK, tilt).scaled_local(dimensions)
+	var transforms: Array[Transform3D] = []
+	for position in ranks:
+		transforms.append(Transform3D(basis,position+offset))
+	add_prop_batch(mesh,surface,transforms,false)
+
+func make_horse(position: Vector3, heading: float) -> void:
+	var horse := Node3D.new()
+	add_child(horse)
+	horse.position = position
+	horse.rotation.y = heading
+	oval(Vector3(0,1.05,0),Vector3(1.63,.66,.54),"horse",horse)
+	for x in [-.54,.48]:
+		for z in [-.19,.19]:
+			block(Vector3(x,.46,z),Vector3(.12,.95,.12),"horse",horse)
+			block(Vector3(x,.07,z),Vector3(.19,.13,.15),"iron",horse)
+	var tail := oval(Vector3(-.84,.77,0),Vector3(.19,.75,.19),"wood",horse)
+	tail.rotation.z = -.37
+	block(Vector3(-.06,1.37,0),Vector3(.55,.13,.57),"red",horse)
+	var head := Node3D.new()
+	horse.add_child(head)
+	head.position = Vector3(.53,1.10,0)
+	horse_heads.append(head)
+	var neck := oval(Vector3(.18,.29,0),Vector3(.37,.84,.34),"horse",head)
+	neck.rotation.z = -.47
+	var mane := oval(Vector3(.05,.46,0),Vector3(.16,.61,.23),"wood",head)
+	mane.rotation.z = -.47
+	oval(Vector3(.49,.59,0),Vector3(.54,.32,.29),"horse",head)
+	oval(Vector3(.69,.53,0),Vector3(.24,.23,.25),"wood",head)
+	for side in [-1,1]:
+		oval(Vector3(.34,.77,side*.085),Vector3(.09,.24,.075),"horse",head)
+		oval(Vector3(.47,.64,side*.14),Vector3(.064,.062,.047),"iron",head)
 
 func make_interface() -> void:
 	var overlay := CanvasLayer.new()
@@ -547,6 +614,9 @@ func _process(delta: float) -> void:
 
 func _physics_process(delta: float) -> void:
 	move_cart(delta)
+	stable_time += delta
+	for index in range(horse_heads.size()):
+		horse_heads[index].rotation.z = sin(stable_time * 2.2 + index * 1.8) * .075
 
 func stop_legs() -> void:
 	for limb in ox_legs:
@@ -606,6 +676,7 @@ func move_cart(delta: float) -> void:
 func run_smoke_test() -> void:
 	assert(Engine.physics_ticks_per_second == 30)
 	assert(prop_batches == 6 and prop_instances > 150)
+	assert(horse_heads.size() == 2 and ox_legs.size() == 4)
 	assert(camera.projection == Camera3D.PROJECTION_ORTHOGONAL)
 	toggle_camera()
 	assert(camera.projection == Camera3D.PROJECTION_PERSPECTIVE)
