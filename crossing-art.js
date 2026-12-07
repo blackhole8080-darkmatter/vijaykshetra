@@ -193,3 +193,61 @@ function drawMarket(x,y) {
     artOval(a,b,3.8,3.1,"#e4be76");
   }
 }
+
+function groundGrain(x,y,road) {
+  for (let fleck=0;fleck<8;fleck++) {
+    const a=((x*43+y*73+fleck*37)%89)/100-.44;
+    const b=((x*79+y*31+fleck*53)%83)/100-.41;
+    const [px,py]=project(x+a,y+b,.008);
+    const tone=road ? ["#b8a38267","#64533855"] : ["#b9ad685d","#3e513f69"];
+    artOval(px,py,1+fleck%3,.65+fleck%2*.25,tone[fleck%2]);
+  }
+}
+
+function riverDetail(x,y,seconds) {
+  for (const bank of [-1,1]) {
+    const edge=x+bank*.48;
+    artLine([project(edge,y-.49,-.05),project(edge-bank*.045,y+.08,-.05),project(edge,y+.49,-.05)],"#bdac7a9c",2.4);
+    artLine([project(edge-bank*.095,y-.49,-.059),project(edge-bank*.135,y+.08,-.059),project(edge-bank*.095,y+.49,-.059)],"#81a59b8c",1.3);
+  }
+  for (let streak=0;streak<3;streak++) {
+    const stream=-.24+streak*.24;
+    const drift=((seconds*.28+y*.17+streak*.31)%1)*.68-.34;
+    artLine([project(x+stream,y+drift-.12,-.06),project(x+stream+.018,y+drift+.04,-.06),project(x+stream,y+drift+.12,-.06)],streak===1?"#c8d1a493":"#7dbfb1b2",streak===1?1.8:1);
+  }
+}
+
+function drawTree(x,y,seconds) {
+  const shape=(x*19+y*13)%5;
+  const [a,b]=project(x,y,0);
+  const canopy=project(x,y,.51+shape*.035);
+  artOval(a+9,b+3,16+shape,6,"#232e2370");
+  artLine([[a,b],project(x+.02,y,.35),canopy],"#614a32",3.3);
+  const drift=Math.sin(seconds*1.6+x+y)*1.5;
+  const crown=[[-9,2,9,7],[-2,-6,10,9],[7,1,11,8],[0,6,12,8],[0,-3,9,7]];
+  const palette=["#47543a","#6f7745","#586b43","#3e5239","#8a894e"];
+  crown.forEach(([dx,dy,w,h],i)=>artOval(canopy[0]+dx+drift,canopy[1]+dy,w+shape*.3,h,palette[i]));
+  artOval(canopy[0]-3+drift,canopy[1]-7,5.5,2,"#b5a56b8c");
+}
+
+function drawTimberBridge(x,y,open) {
+  const wood=["#79513c","#a4744d"];
+  for (const side of [-.42,.42]) {
+    slab(x+side,y,.24,.74,.15,"#b69b76",["#87735a","#a68d6e"]);
+  }
+  if (!open) {
+    for (const side of [-1,1]) for (let plank=0;plank<3;plank++) {
+      slab(x+side*(.46-plank*.065),y+plank*.055,.08,.51-plank*.09,.045,"#b88758",wood,.13-plank*.026);
+    }
+    return;
+  }
+  slab(x,y,1.14,.65,.10,"#9f704c",wood,.06);
+  for (let plank=-5;plank<=5;plank++) {
+    const position=x+plank*.097;
+    artLine([project(position,y-.32,.164),project(position,y+.32,.164)],plank%2?"#67462f":"#d6a674",1.25);
+  }
+  for (const side of [-.32,.32]) {
+    for (const post of [-.48,-.16,.16,.48]) slab(x+post,y+side,.045,.045,.14,"#d1a172",wood,.14);
+    artLine([project(x-.50,y+side,.26),project(x+.50,y+side,.26)],"#e0ac76",2.3);
+  }
+}

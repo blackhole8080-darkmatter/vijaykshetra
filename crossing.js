@@ -97,18 +97,12 @@ function terrainTile(x,y,seconds) {
   const salt = (x*29+y*17+x*y*3)%5;
   const height = groundHeight(x);
   const corners = [[-.5,-.5],[.5,-.5],[.5,.5],[-.5,.5]].map(([dx,dy]) => project(x+dx,y+dy,height));
-  const soil = ["#6e7351","#737652","#777956","#747955","#6c7353"];
+  const soil = ["#7b8051","#85845a","#778252","#828550","#717d53"];
   const road = y===4 || ((x===5 || x===7) && y>=2 && y<=6) || (x>=4 && x<=8 && (y===2 || y===6));
-  const color = x===6 ? ["#3c6f71","#3b7476","#41777a","#437b7e","#397174"][salt] : road ? "#9a8965" : soil[salt];
-  polygon(corners,color,x===6 ? "#598884" : "#596147");
-  if (x===6 && !same([x,y],BRIDGE) && !same([x,y],FORD)) {
-    ink.strokeStyle="#87aba2";
-    ink.beginPath();
-    const ripple = Math.sin(seconds*2+y*1.6)*.17;
-    ink.moveTo(...project(x-.28,y+ripple,height));
-    ink.lineTo(...project(x+.21,y+ripple+.06,height));
-    ink.stroke();
-  }
+  const color = x===6 ? ["#376965","#39716b","#3a746e","#3b726e","#336861"][salt] : road ? "#aa9370" : soil[salt];
+  polygon(corners,color,x===6 ? "#53807965" : "#59614750");
+  if (x===6) riverDetail(x,y,seconds);
+  else groundGrain(x,y,road);
   hitTiles.push({x,y,corners});
 }
 
@@ -137,9 +131,10 @@ function draw(now=performance.now()) {
   }
   viewport = fitViewport(width, height);
   ink.setTransform(density,0,0,density,0,0);
-  const sky = ink.createLinearGradient(0,0,0,height);
-  sky.addColorStop(0,"#495951");
-  sky.addColorStop(1,"#1d211c");
+  const sky = ink.createRadialGradient(width*.35,height*.30,0,width*.46,height*.49,Math.max(width,height)*.70);
+  sky.addColorStop(0,"#63634a");
+  sky.addColorStop(.58,"#343e32");
+  sky.addColorStop(1,"#1b241f");
   ink.fillStyle=sky;
   ink.fillRect(0,0,width,height);
   ink.translate(viewport.x, viewport.y);
@@ -176,15 +171,7 @@ function draw(now=performance.now()) {
   const actors = unitKeys.map((name) => ({name,...unitPose(name,now)}));
   const sandstone = ["#8d775b","#ad916d"];
   for (const [x,y] of tiles) {
-    if (same([x,y],BRIDGE)) {
-      if (mission.bridge) {
-        slab(x,y,1.12,.66,.15,"#a18d70",sandstone);
-        slab(x,y-.33,1.12,.06,.12,"#c9b08b",sandstone,.15);
-        slab(x,y+.33,1.12,.06,.12,"#c9b08b",sandstone,.15);
-      } else {
-        for (const dx of [-.38,.38]) slab(x+dx,y,.25,.58,.13,"#aa9576",sandstone);
-      }
-    }
+    if (same([x,y],BRIDGE)) drawTimberBridge(x,y,mission.bridge);
     if (same([x,y],FORD)) slab(x,y,1,.75,.08,"#8b967f",["#6d7868","#777c65"],-.07);
     if (same([x,y],DEPOT)) drawGranary(x,y);
     if (same([x,y],MARKET)) drawMarket(x,y);
@@ -215,9 +202,8 @@ function draw(now=performance.now()) {
       slab(x,y-.3,.65,.2,.29,"#a99469",sandstone);
       slab(x,y+.3,.65,.2,.29,"#a99469",sandstone);
     }
-    if (x!==6 && [0,8].includes(y) && (x*7+y)%3!==0) {
-      slab(x,y,.19,.19,.36,"#4f6348",["#43543d","#556648"]);
-      slab(x,y,.39,.39,.18,"#60764c",["#4a6244","#6b7b50"],.25);
+    if (x!==6 && (([0,8].includes(y) && (x*7+y)%3!==0) || [[0,2],[4,1],[9,7],[12,7],[8,1]].some((at)=>same(at,[x,y])))) {
+      drawTree(x,y,seconds);
     }
     for (const actor of actors) {
       if (Math.round(actor.x)!==x || Math.round(actor.y)!==y) continue;
