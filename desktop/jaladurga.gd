@@ -18,6 +18,8 @@ var moved := 0.0
 var dispatched := false
 var tactical := true
 var orbit := 0.6
+var camera_zoom := 1.0
+var drag_view := false
 var walk_yaw := -PI / 2
 var walk_position := Vector3(-13, 1.8, 3.8)
 var camera := Camera3D.new()
@@ -290,8 +292,10 @@ func make_interface() -> void:
 	var panel := PanelContainer.new()
 	panel.position = Vector2(16,16)
 	var bg := StyleBoxFlat.new()
-	bg.bg_color = Color("#17241fe9")
-	bg.border_color = Color("#b69a67")
+	bg.bg_color = Color("#1b3025bc")
+	bg.border_color = Color("#dbc29392")
+	bg.shadow_color = Color("#06130d83")
+	bg.shadow_size = 9
 	bg.set_border_width_all(1)
 	bg.set_corner_radius_all(7)
 	bg.content_margin_left = 14
@@ -332,7 +336,7 @@ func make_interface() -> void:
 	stack.add_child(supplies)
 	status.text = "Deliver water to Jaladurga."
 	stack.add_child(status)
-	hints.text = "Q / E: rotate  ·  C: change camera"
+	hints.text = "Right-drag: rotate  ·  Scroll: zoom  ·  C: camera"
 	hints.add_theme_color_override("font_color",Color("#c1bba8"))
 	hints.add_theme_font_size_override("font_size",12)
 	stack.add_child(hints)
@@ -421,21 +425,42 @@ func restart() -> void:
 func toggle_camera() -> void:
 	tactical = not tactical
 	camera_button.text = "Ground view" if tactical else "Tactical view"
-	hints.text = "Q / E: rotate  ·  C: change camera" if tactical else "WASD: walk  ·  Q / E: turn  ·  C: change camera"
+	hints.text = "Right-drag: rotate  ·  Scroll: zoom  ·  C: camera" if tactical else "WASD: walk  ·  Right-drag: look  ·  C: camera"
 	update_camera()
 
 func update_camera() -> void:
 	if tactical:
 		camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-		camera.size = 46.0
+		camera.size = 46.0 / camera_zoom
 		camera.position = Vector3(sin(orbit)*43,37,cos(orbit)*43)
 		camera.look_at(Vector3(0,0,0))
 	else:
 		camera.projection = Camera3D.PROJECTION_PERSPECTIVE
-		camera.fov = 69.0
+		camera.fov = clampf(69.0 / camera_zoom, 35.0, 88.0)
 		camera.position = walk_position
 		var direction := Vector3(-sin(walk_yaw),-0.045,-cos(walk_yaw))
 		camera.look_at(walk_position+direction)
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT:
+		if not event.pressed:
+			drag_view = false
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed:
+		match event.button_index:
+			MOUSE_BUTTON_RIGHT:
+				drag_view = true
+			MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN:
+				var factor := 1.12 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0/1.12
+				camera_zoom = clampf(camera_zoom*factor, .75, 2.0)
+				update_camera()
+	elif event is InputEventMouseMotion and drag_view:
+		if tactical:
+			orbit -= event.relative.x*.008
+		else:
+			walk_yaw -= event.relative.x*.008
+		update_camera()
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_C:

@@ -4,18 +4,19 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Vijaykshetra · World Atlas</title>
-<link rel="stylesheet" href="atlas.css">
-<script src="atlas.js" defer></script>
+<link rel="stylesheet" href="atlas.css?v=world-2">
+<script src="atlas.js?v=world-2" defer></script>
 </head>
 <body>
 <header><a href="crossing.html">Vijaykshetra</a><a href="crossing.html">Play The Last Crossing</a><a class="mission-link" href="play3d/">Play Jaladurga 3D</a></header>
 <main>
 <section class="stage" aria-label="Interactive terrain">
 <canvas id="terrain" aria-label="Rotatable terrain model"></canvas>
-<div class="camera"><button id="rotate">Rotate</button><button id="projection" aria-pressed="false">3D view</button></div>
-<article class="caption"><h1 id="region-title">Jaladurga River Valley</h1><p id="region-info"></p><a id="play" href="crossing.html">Play this region</a></article>
+<div id="map-markers" aria-label="World map regions"></div>
+<div class="camera"><button id="zoom-out" aria-label="Zoom out">−</button><button id="zoom-in" aria-label="Zoom in">+</button><button id="rotate">Rotate</button><button id="reset-view">Reset view</button><button id="projection" aria-pressed="false">3D view</button></div>
+<article class="caption"><h1 id="region-title">Jaladurga River Valley</h1><p id="region-info"></p><a id="play" href="play3d/">Play Jaladurga 3D</a></article>
 </section>
-<nav aria-label="Atlas regions"><h2>World Atlas</h2><div id="regions"></div></nav>
+<nav aria-label="Atlas regions"><h2>World Atlas</h2><div id="regions"></div><p class="map-hint">Drag to pan · Right-drag to rotate · Scroll to zoom</p></nav>
 </main>
 </body>
 </html>

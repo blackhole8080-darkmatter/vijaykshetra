@@ -1,7 +1,14 @@
 "use strict";
 
 const SIZE = 26;
+const WORLD_SIZE = 60;
+const SITES = {
+  river:[28,29], jungle:[45,31], volcano:[44,14], ocean:[53,46],
+  hills:[20,18], plateau:[35,17], desert:[16,35], lake:[35,33],
+  wetland:[36,44], grassland:[23,42], alpine:[30,10],
+};
 const REGIONS = {
+  world:["World Atlas","Select a region on the map or in the region list.",["#596b46","#84844e","#b09666"]],
   river: ["Jaladurga River Valley","A river separates the west granary from the fort. A bridge and a ford connect the banks.",["#51663d","#758053","#9b9767"]],
   jungle: ["Jungle","Dense canopy confines movement to riverbanks and clearings.",["#244935","#3d6946","#638055"]],
   volcano: ["Volcanic Highlands","Dark lava fields surround a steep caldera.",["#433d39","#625550","#81716a"]],
@@ -50,24 +57,81 @@ function terrain(key,x,y) {
   return {z, n, lava:key==="volcano" && radius<.128};
 }
 
+function worldTerrain(x,y) {
+  const shape = 1-Math.hypot((x-30)/26,(y-28)/25);
+  const texture = noise(x*.13+2,y*.13+3);
+  const stream = Math.abs(x-(29+4*Math.sin(y*.16)));
+  const river = Math.max(0,1.15-stream)*.54;
+  const z = shape*2.7 + (texture-.53)*1.8 - .45 - river;
+  let biome = "grassland", closest = Infinity;
+  for (const [region,[sx,sy]] of Object.entries(SITES)) {
+    if (region==="ocean") continue;
+    const distance = Math.hypot(sx-x,sy-y);
+    if (distance<closest) { closest=distance; biome=region; }
+  }
+  return {z,biome,lava:biome==="volcano" && closest<1.5};
+}
+
 function regionMesh(key) {
-  const rows=Array.from({length:SIZE+1},(_,y)=>Array.from({length:SIZE+1},(_,x)=>terrain(key,x,y)));
+  const size=key==="world" ? WORLD_SIZE : SIZE;
+  const sample=key==="world" ? worldTerrain : (x,y)=>terrain(key,x,y);
+  const rows=Array.from({length:size+1},(_,y)=>Array.from({length:size+1},(_,x)=>sample(x,y)));
   const tiles=[];
-  for(let y=0;y<SIZE;y++) for(let x=0;x<SIZE;x++){
+  for(let y=0;y<size;y++) for(let x=0;x<size;x++){
     const points=[rows[y][x],rows[y][x+1],rows[y+1][x+1],rows[y+1][x]];
     const z=points.reduce((sum,p)=>sum+p.z,0)/4;
-    tiles.push({x,y,z,water:z<0,lava:points.some(p=>p.lava),shade:hash(x,y),points});
+    tiles.push({x,y,z,water:z<0,lava:points.some(p=>p.lava),shade:hash(x,y),points,biome:points[0].biome||key});
   }
   return tiles;
 }
 
-if(typeof module!=="undefined") module.exports={REGIONS,regionMesh};
+if(typeof module!=="undefined") module.exports={REGIONS,regionMesh,SITES,worldTerrain};
 if(typeof document!=="undefined") {
   const canvas=document.querySelector("#terrain");
   const ctx=canvas.getContext("2d");
   const list=document.querySelector("#regions");
   const play=document.querySelector("#play");
-  let key="river", rotation=0, perspective=false, tiles=regionMesh(key);
+  let key="world", rotation=0, perspective=false, tiles=regionMesh(key);
+  let zoom=1, panX=0, panY=0, drag=null, framePending=false;
+  const markers=document.querySelector("#map-markers");
+
+  function scheduleDraw() {
+    if (framePending) return;
+    framePending=true;
+    requestAnimationFrame(()=>{framePending=false;draw();});
+  }
+
+  function changeZoom(factor,x=canvas.clientWidth/2,y=canvas.clientHeight/2) {
+    const next=Math.max(.65,Math.min(3.2,zoom*factor));
+    const ratio=next/zoom;
+    panX=x-canvas.clientWidth/2-(x-canvas.clientWidth/2-panX)*ratio;
+    panY=y-canvas.clientHeight*.48-(y-canvas.clientHeight*.48-panY)*ratio;
+    zoom=next;
+    scheduleDraw();
+  }
+
+  canvas.addEventListener("pointerdown",(event)=>{
+    if (event.button!==0 && event.button!==2) return;
+    drag={x:event.clientX,y:event.clientY,rotate:event.button===2,id:event.pointerId};
+    canvas.setPointerCapture(event.pointerId);
+  });
+  canvas.addEventListener("pointermove",(event)=>{
+    if (!drag || drag.id!==event.pointerId) return;
+    const dx=event.clientX-drag.x,dy=event.clientY-drag.y;
+    if (drag.rotate) rotation+=dx*.009;
+    else {panX+=dx;panY+=dy;}
+    drag.x=event.clientX;drag.y=event.clientY;
+    scheduleDraw();
+  });
+  const endDrag=(event)=>{if (drag?.id===event.pointerId) drag=null;};
+  canvas.addEventListener("pointerup",endDrag);
+  canvas.addEventListener("pointercancel",endDrag);
+  canvas.addEventListener("contextmenu",(event)=>event.preventDefault());
+  canvas.addEventListener("wheel",(event)=>{
+    event.preventDefault();
+    const box=canvas.getBoundingClientRect();
+    changeZoom(Math.exp(-Math.max(-180,Math.min(180,event.deltaY))*.002),event.clientX-box.left,event.clientY-box.top);
+  },{passive:false});
 
   function polygon(points,color) {
     ctx.beginPath();
@@ -91,12 +155,13 @@ if(typeof document!=="undefined") {
     background.addColorStop(0,"#59634e");
     background.addColorStop(1,"#17241f");
     ctx.fillStyle=background;ctx.fillRect(0,0,w,h);
-    const angle=Math.PI/4+rotation*Math.PI/2,c=Math.cos(angle),s=Math.sin(angle);
-    const scale=Math.min(w/43,h/29);
+    const angle=Math.PI/4+rotation,c=Math.cos(angle),s=Math.sin(angle);
+    const size=key==="world" ? WORLD_SIZE : SIZE;
+    const scale=Math.min(w/(size*1.65),h/(size*1.12))*zoom;
     const project=(x,y,z)=>{
-      const dx=x-SIZE/2,dy=y-SIZE/2,depth=dx*s+dy*c;
-      const lens=perspective?66/(66-depth):1;
-      return [w/2+(dx*c-dy*s)*scale*lens,h*.48+(depth*(perspective?.45:.60)-z*2.5)*scale*lens];
+      const dx=x-size/2,dy=y-size/2,depth=dx*s+dy*c;
+      const lens=perspective?(size*2.55)/(size*2.55-depth):1;
+      return [w/2+panX+(dx*c-dy*s)*scale*lens,h*.48+panY+(depth*(perspective?.45:.60)-z*2.5)*scale*lens];
     };
     const ordered=tiles.slice().sort((a,b)=>(a.x-b.x)*s+(a.y-b.y)*c);
     for(const tile of ordered){
@@ -104,30 +169,41 @@ if(typeof document!=="undefined") {
       const heights=water?[0,0,0,0]:points.map(p=>Math.max(0,p.z));
       const corners=[[x,y],[x+1,y],[x+1,y+1],[x,y+1]];
       const screen=corners.map(([a,b],i)=>project(a,b,heights[i]));
-      const land=REGIONS[key][2];
-      const hue=water?(z<-.38?"#275b66":"#487f7e"):lava?"#dc7443":key==="alpine"&&z>2.65?"#dedfd3":land[Math.min(2,Math.floor(shade*3))];
+      const land=REGIONS[tile.biome][2];
+      const hue=water?(z<-.38?"#275b66":"#487f7e"):lava?"#dc7443":tile.biome==="alpine"&&z>(key==="world"?1.2:2.65)?"#dedfd3":land[Math.min(2,Math.floor(shade*3))];
       polygon(screen,hue);
       if(!water&&!lava){
         const slope=heights[0]+heights[1]-heights[2]-heights[3];
         if(Math.abs(slope)>.19)polygon(screen,slope>0?"#f1d7a026":"#19251f2b");
       }
-      if(water&&shade>.7){
+      if(water&&shade>(key==="world"?.95:.7)){
         const [px,py]=project(x+.5,y+.5,.015);
         ctx.strokeStyle="#c2dbcd68"; ctx.lineWidth=1;
         ctx.beginPath();ctx.moveTo(px-scale*.24,py);ctx.lineTo(px+scale*.23,py);ctx.stroke();
       }
       const forest=key==="jungle"?.27:key==="alpine"?.90:key==="river"?.88:.96;
-      if(!water&&!lava&&shade>forest&&z<2.1&&key!=="desert"&&key!=="volcano"){
+      if(key!=="world"&&!water&&!lava&&shade>forest&&z<2.1&&key!=="desert"&&key!=="volcano"){
         const [px,py]=project(x+.5,y+.5,z+.1);
         ctx.fillStyle="#23362984";ctx.beginPath();ctx.ellipse(px+scale*.13,py,scale*.21,scale*.09,0,0,2*Math.PI);ctx.fill();
         ctx.fillStyle=key==="jungle"?"#527447":"#687a4e";ctx.beginPath();
         ctx.ellipse(px,py-scale*.19,scale*.19,scale*.23,0,0,2*Math.PI);ctx.fill();
       }
     }
+    if (key==="world") {
+      for (const marker of markers.children) {
+        const [x,y]=SITES[marker.dataset.region];
+        const [left,top]=project(x,y,Math.max(0,worldTerrain(x,y).z)+.2);
+        marker.style.left=left+"px";
+        marker.style.top=top+"px";
+      }
+    }
+
   }
 
   function select(region) {
     key=region;tiles=regionMesh(key);
+    zoom=1;panX=0;panY=0;
+    markers.hidden=key!=="world";
     document.querySelector("#region-title").textContent=REGIONS[key][0];
     document.querySelector("#region-info").textContent=REGIONS[key][1];
     canvas.setAttribute("aria-label",REGIONS[key][0]+" terrain model");
@@ -136,20 +212,34 @@ if(typeof document!=="undefined") {
     draw();
   }
 
-  const shortNames=["River valley","Jungle","Volcano","Ocean & coast","Hills","Plateau","Desert","Lakes","Wetlands","Grasslands","Mountains"];
-  Object.keys(REGIONS).forEach((region,index)=>{
+  const shortNames = {
+    world:"World overview",river:"River valley",jungle:"Jungle",volcano:"Volcano",ocean:"Ocean & coast",
+    hills:"Hills",plateau:"Plateau",desert:"Desert",lake:"Lakes",wetland:"Wetlands",
+    grassland:"Grasslands",alpine:"Mountains",
+  };
+  Object.keys(REGIONS).forEach((region)=>{
     const button=document.createElement("button");
-    button.dataset.region=region;button.textContent=shortNames[index];
+    button.dataset.region=region;button.textContent=shortNames[region];
     button.onclick=()=>select(region);
     list.append(button);
+    if (region==="world") return;
+    const marker=document.createElement("button");
+    marker.dataset.region=region;
+    marker.setAttribute("aria-label",shortNames[region]);
+    marker.title=shortNames[region];
+    marker.onclick=()=>select(region);
+    markers.append(marker);
   });
-  document.querySelector("#rotate").onclick=()=>{rotation=(rotation+1)%4;draw();};
+  document.querySelector("#zoom-in").onclick=()=>changeZoom(1.25);
+  document.querySelector("#zoom-out").onclick=()=>changeZoom(.8);
+  document.querySelector("#reset-view").onclick=()=>{rotation=0;zoom=1;panX=0;panY=0;draw();};
+  document.querySelector("#rotate").onclick=()=>{rotation+=Math.PI/2;draw();};
   document.querySelector("#projection").onclick=(event)=>{
     perspective=!perspective;
     event.currentTarget.textContent=perspective?"2.5D view":"3D view";
     event.currentTarget.setAttribute("aria-pressed",String(perspective));
     draw();
   };
-  new ResizeObserver(draw).observe(canvas);
+  new ResizeObserver(scheduleDraw).observe(canvas);
   select(key);
 }

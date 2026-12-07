@@ -82,3 +82,4 @@ legend { color:var(--muted); padding:0 5px; }
   .map-controls button { padding-inline:5px; font-size:.73rem; }
   #phase { padding-inline:7px; }
 }
+#phase,.resources,.map-controls,.mission-dock,.order-panel{background:#14251eb8;backdrop-filter:blur(14px) saturate(135%);border-color:#e6d3a64a}
