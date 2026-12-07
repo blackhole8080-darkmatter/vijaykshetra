@@ -35,3 +35,11 @@ Open [Jaladurga 3D](https://blackhole8080-darkmatter.github.io/vijaykshetra/play
 The web build uses Godot 4.5.1 in single-threaded Compatibility mode. With the matching export templates installed, run:
 
     godot --headless --path desktop --export-release Web ../play3d/index.html
+
+## Unity development
+
+The Unity 6 starter lives in [unity/](unity/). Open that folder as a project
+in Unity Hub, then choose **Vijaykshetra → Create or Open Jaladurga Scene**.
+The [Unity handoff](unity/README.md) explains the crossing simulation,
+editor setup, and porting work still ahead. The Godot and browser builds
+provide the gameplay and art reference during the port.
