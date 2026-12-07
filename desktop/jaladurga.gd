@@ -42,6 +42,11 @@ var bridge_button := Button.new()
 var ford_button := Button.new()
 var repair_button := Button.new()
 var supplies := Label.new()
+var performance_label := Label.new()
+var perf_timer := 0.0
+var hud_state: Array = []
+var prop_batches := 0
+var prop_instances := 0
 
 func _ready() -> void:
 	rng.seed = 24662
@@ -53,11 +58,14 @@ func _ready() -> void:
 	make_cart()
 	add_child(camera)
 	camera.current = true
+	camera.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	camera.far = 150.0
 	make_interface()
 	update_camera()
 	if "--smoke-test" in OS.get_cmdline_user_args():
 		run_smoke_test()
+	elif "--cadence-test" in OS.get_cmdline_user_args():
+		run_cadence_test.call_deferred()
 
 func prepare_materials() -> void:
 	materials = {
@@ -148,7 +156,18 @@ func make_light() -> void:
 	add_child(sun)
 
 func make_land() -> void:
+	var sphere := SphereMesh.new()
+	sphere.radial_segments = 12
+	sphere.rings = 7
+	var trunk_mesh := CylinderMesh.new()
+	trunk_mesh.top_radius = .17
+	trunk_mesh.bottom_radius = .28
+	trunk_mesh.height = 2.5
+	trunk_mesh.radial_segments = 15
 	for side in [-1,1]:
+		var stones: Array[Transform3D] = []
+		var trunks: Array[Transform3D] = []
+		var canopies: Array[Transform3D] = []
 		block(Vector3(side * 20,-1.15,0),Vector3(32,2.1,70),"sand")
 		block(Vector3(side * 19, -0.07,0),Vector3(30,0.12,3.8),"road")
 		for index in range(45):
@@ -156,11 +175,20 @@ func make_land() -> void:
 			var z := rng.randf_range(-32.0,32.0)
 			if absf(z) < 3.1 or (x > 12 and absf(z) < 8):
 				continue
-			var stone := oval(Vector3(x,-0.05,z),Vector3(0.48,0.22,0.34)*rng.randf_range(0.6,2.4),"stone")
-			stone.rotation.y = rng.randf_range(0.0,TAU)
+			var scale := Vector3(.48,.22,.34)*rng.randf_range(.6,2.4)
+			var basis := Basis(Vector3.UP,rng.randf_range(0.0,TAU)).scaled_local(scale)
+			stones.append(Transform3D(basis,Vector3(x,-.05,z)))
 		for index in range(12):
 			var z := rng.randf_range(5.0,30.0) * (-1 if index % 2 == 0 else 1)
-			tree(Vector3(side*rng.randf_range(6.6,30),0,z))
+			var position := Vector3(side*rng.randf_range(6.6,30),0,z)
+			trunks.append(Transform3D(Basis(Vector3.BACK,rng.randf_range(-.18,.18)),position+Vector3(0,1.0,0)))
+			for branch in range(5):
+				var angle := TAU*branch/5.0
+				var crown := position+Vector3(cos(angle)*.76,2.45+rng.randf(),sin(angle)*.76)
+				canopies.append(Transform3D(Basis.from_scale(Vector3(1.55,1.05,1.35)),crown))
+		add_prop_batch(sphere, "stone", stones)
+		add_prop_batch(trunk_mesh, "wood", trunks)
+		add_prop_batch(sphere, "leaves", canopies)
 	block(Vector3(0,-1.45,0),Vector3(9,1,71),"clay")
 	var surface := PlaneMesh.new()
 	surface.size = Vector2(8.15,70)
@@ -203,12 +231,25 @@ func make_land() -> void:
 		oval(Vector3(-4.4+index*.8,-.25,FORD+1.23),Vector3(.47,.25,.43),"stone")
 		oval(Vector3(-4.4+index*.8,-.25,FORD-1.23),Vector3(.47,.25,.43),"stone")
 
-func tree(position: Vector3) -> void:
-	var trunk := column(position + Vector3(0,1.0,0),0.17,0.28,2.5,"wood")
-	trunk.rotation.z = rng.randf_range(-.18,.18)
-	for index in range(5):
-		var angle := TAU*index/5.0
-		oval(position+Vector3(cos(angle)*.76,2.45+rng.randf(),sin(angle)*.76),Vector3(1.55,1.05,1.35),"leaves")
+func add_prop_batch(mesh: Mesh, surface: String, transforms: Array[Transform3D]) -> void:
+	if transforms.is_empty():
+		return
+	var instances := MultiMesh.new()
+	instances.transform_format = MultiMesh.TRANSFORM_3D
+	instances.mesh = mesh
+	instances.instance_count = transforms.size()
+	var bounds := mesh.get_aabb()
+	var combined := transforms[0] * bounds
+	for index in range(transforms.size()):
+		instances.set_instance_transform(index,transforms[index])
+		combined = combined.merge(transforms[index] * bounds)
+	instances.custom_aabb = combined
+	var batch := MultiMeshInstance3D.new()
+	batch.multimesh = instances
+	batch.material_override = materials[surface]
+	add_child(batch)
+	prop_batches += 1
+	prop_instances += transforms.size()
 
 func make_fort() -> void:
 	for side in [-1,1]:
@@ -340,6 +381,12 @@ func make_interface() -> void:
 	hints.add_theme_color_override("font_color",Color("#c1bba8"))
 	hints.add_theme_font_size_override("font_size",12)
 	stack.add_child(hints)
+	performance_label.hide()
+	stack.add_child(performance_label)
+	var performance_button := Button.new()
+	performance_button.text = "Performance"
+	performance_button.pressed.connect(func(): performance_label.visible = not performance_label.visible)
+	buttons.add_child(performance_button)
 	update_orders()
 	if OS.has_feature("web") and DisplayServer.is_touchscreen_available():
 		make_touch_controls(overlay)
@@ -363,10 +410,15 @@ func moving(key: int) -> float:
 
 func update_orders() -> void:
 	var can_route := not finished and cart.position.x < -BANK + .01
+	var repair_blocked := not dispatched or bridge_open or repair_left > 0.0 or timber < 2
+	var water_left := maxi(0,ceili(WATER_RESERVE-elapsed))
+	var next_hud: Array = [can_route,using_ford,repair_blocked,water_left,timber]
+	if next_hud == hud_state:
+		return
+	hud_state = next_hud
 	bridge_button.disabled = not can_route or not using_ford
 	ford_button.disabled = not can_route or using_ford
-	repair_button.disabled = not dispatched or bridge_open or repair_left > 0.0 or timber < 2
-	var water_left := maxi(0,ceili(WATER_RESERVE-elapsed))
+	repair_button.disabled = repair_blocked
 	supplies.text = "Water reserve %ss   ·   Timber %s   ·   Route: %s" % [water_left,timber,"Ford" if using_ford else "Bridge"]
 	supplies.modulate = Color("#ffc88b") if water_left <= 12 else Color.WHITE
 
@@ -416,6 +468,7 @@ func restart() -> void:
 	dispatch_button.disabled = false
 	cart.position = DEPOT
 	cart.rotation.y = 0
+	cart.reset_physics_interpolation()
 	stop_legs()
 	for pivot in wheels:
 		pivot.rotation.z = 0.0
@@ -480,6 +533,19 @@ func _process(delta: float) -> void:
 		if absf(next.x)>=4.05 or (bridge_open and absf(next.z)<=1.4) or absf(next.z-FORD)<=1.2:
 			walk_position = next.clamp(Vector3(-29,1.8,-22),Vector3(25,1.8,22))
 	update_camera()
+	update_orders()
+	if performance_label.visible:
+		perf_timer += delta
+		if perf_timer >= .35:
+			perf_timer = 0.0
+			performance_label.text = "%s FPS · %.1f ms CPU · %s draws
+%s Hz simulation · %s props / %s batches" % [
+				Engine.get_frames_per_second(), Performance.get_monitor(Performance.TIME_PROCESS)*1000.0,
+				int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)),
+				Engine.physics_ticks_per_second, prop_instances, prop_batches,
+			]
+
+func _physics_process(delta: float) -> void:
 	move_cart(delta)
 
 func stop_legs() -> void:
@@ -504,7 +570,6 @@ func move_cart(delta: float) -> void:
 		finished = true
 		stop_legs()
 		status.text = "The fort ran out of water. Restart to try again."
-		update_orders()
 		return
 	if course.is_empty():
 		unloading += delta
@@ -514,12 +579,10 @@ func move_cart(delta: float) -> void:
 			status.text = "Delivered. Jaladurga’s cistern is replenished."
 		else:
 			status.text = "Porters are unloading the water."
-		update_orders()
 		return
 	var target: Vector3 = course.front()
 	if not using_ford and not bridge_open and cart.position.x <= -BANK+.01 and target.x > 0:
 		stop_legs()
-		update_orders()
 		return
 	var offset := target - cart.position
 	var speed := 1.65 if using_ford and absf(cart.position.x) < BANK else 2.45
@@ -539,34 +602,46 @@ func move_cart(delta: float) -> void:
 		ox_legs[index].rotation.z = sin(moved*6.6+PI*index)*.23
 	if course.is_empty():
 		stop_legs()
-	update_orders()
 
 func run_smoke_test() -> void:
+	assert(Engine.physics_ticks_per_second == 30)
+	assert(prop_batches == 6 and prop_instances > 150)
 	assert(camera.projection == Camera3D.PROJECTION_ORTHOGONAL)
 	toggle_camera()
 	assert(camera.projection == Camera3D.PROJECTION_PERSPECTIVE)
 	dispatch()
-	for step in range(55):
-		move_cart(.1)
+	for step in range(165):
+		move_cart(1.0/30.0)
 	assert(not bridge_open and cart.position.x < 0)
+	update_orders()
 	repair_bridge()
-	for step in range(300):
-		move_cart(.1)
+	for step in range(900):
+		move_cart(1.0/30.0)
 	assert(finished and cart.position == GATE and timber == 0)
 	restart()
 	dispatch()
-	for step in range(55):
-		move_cart(.1)
+	for step in range(165):
+		move_cart(1.0/30.0)
 	choose_route(true)
-	for step in range(400):
-		move_cart(.1)
+	for step in range(1200):
+		move_cart(1.0/30.0)
 	assert(finished and cart.position == GATE and not bridge_open and timber == 2)
 	restart()
 	dispatch()
-	for step in range(560):
-		move_cart(.1)
+	for step in range(1680):
+		move_cart(1.0/30.0)
 	assert(finished and cart.position != GATE and elapsed >= WATER_RESERVE)
 	restart()
 	assert(cart.position == DEPOT and bridge_open)
-	print("Both cameras, bridge repair, ford reroute, supply failure, and restart passed.")
+	print("30 Hz simulation; %s scenery instances in %s batches. Both routes, failure and restart passed." % [prop_instances,prop_batches])
+	get_tree().quit()
+
+
+func run_cadence_test() -> void:
+	dispatch()
+	for step in range(180):
+		await get_tree().physics_frame
+	await get_tree().process_frame
+	assert(not bridge_open and cart.position.x < 0 and not finished)
+	print("cadence %.4f seconds x=%.4f" % [elapsed,cart.position.x])
 	get_tree().quit()
