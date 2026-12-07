@@ -7,6 +7,18 @@ const BANK := 5.2
 const WATER_RESERVE := 55.0
 const REPAIR_TIME := 4.5
 const UNLOAD_TIME := 3.0
+const CREW_HOME := Vector3(-12,0,-1.2)
+const BRIDGE_WORKSITE := Vector3(-6,0,-1.2)
+const FORD_POST := Vector3(7,0,9.0)
+
+var engineer := Node3D.new()
+var squads: Array[Node3D] = []
+var squad_targets: Array[Vector3] = []
+var squad_homes: Array[Vector3] = [Vector3(12,0,-3.6),Vector3(12,0,3.6)]
+var unit_picker := OptionButton.new()
+var post_button := Button.new()
+var unit_status := Label.new()
+var repair_ordered := false
 
 var rng := RandomNumberGenerator.new()
 var materials: Dictionary
@@ -59,6 +71,13 @@ func _ready() -> void:
 	make_market()
 	make_cart()
 	make_garrison()
+	add_child(engineer)
+	engineer.position = CREW_HOME
+	for z in [-.42,.42]:
+		block(Vector3(0,.39,z),Vector3(.32,.82,.32),"wood",engineer)
+		block(Vector3(0,.94,z),Vector3(.38,.57,.42),"linen",engineer)
+		oval(Vector3(0,1.34,z),Vector3(.28,.33,.29),"skin",engineer)
+		oval(Vector3(0,1.49,z),Vector3(.34,.18,.34),"cream",engineer)
 	make_horse(Vector3(-10,0,4.35),0.18)
 	make_horse(Vector3(-7.3,0,-4.1),-0.34)
 	add_child(camera)
@@ -238,7 +257,7 @@ func make_land() -> void:
 		oval(Vector3(-4.4+index*.8,-.25,FORD+1.23),Vector3(.47,.25,.43),"stone")
 		oval(Vector3(-4.4+index*.8,-.25,FORD-1.23),Vector3(.47,.25,.43),"stone")
 
-func add_prop_batch(mesh: Mesh, surface: String, transforms: Array[Transform3D], scenery := true) -> void:
+func add_prop_batch(mesh: Mesh, surface: String, transforms: Array[Transform3D], scenery := true, parent: Node3D = self) -> void:
 	if transforms.is_empty():
 		return
 	var instances := MultiMesh.new()
@@ -254,7 +273,7 @@ func add_prop_batch(mesh: Mesh, surface: String, transforms: Array[Transform3D],
 	var batch := MultiMeshInstance3D.new()
 	batch.multimesh = instances
 	batch.material_override = materials[surface]
-	add_child(batch)
+	parent.add_child(batch)
 	if scenery:
 		prop_batches += 1
 		prop_instances += transforms.size()
@@ -342,30 +361,34 @@ func make_garrison() -> void:
 	sphere.rings = 7
 	var shield := CylinderMesh.new()
 	shield.radial_segments = 12
-	var ranks: Array[Vector3] = []
-	for flank in [-1,1]:
+	for home in squad_homes:
+		var squad := Node3D.new()
+		add_child(squad)
+		squad.position = home
+		squads.append(squad)
+		squad_targets.append(home)
+		var ranks: Array[Vector3] = []
 		for row in range(2):
 			for file in range(3):
-				ranks.append(Vector3(11.9 + row * .88, 0, flank * (2.65 + file * .92)))
-	# One batch for each repeated part across both formations.
-	guard_part(box, "indigo", ranks, Vector3(0,1.10,0), Vector3(.3,.72,.48))
-	guard_part(box, "linen", ranks, Vector3(-.02,.92,0), Vector3(.34,.17,.50))
-	guard_part(sphere, "skin", ranks, Vector3(0,1.57,0), Vector3(.28,.34,.30))
-	guard_part(sphere, "cream", ranks, Vector3(0,1.72,0), Vector3(.34,.19,.35))
-	for side in [-1,1]:
-		guard_part(box, "wood", ranks, Vector3(0,.37,side*.13), Vector3(.15,.83,.14))
-		guard_part(box, "skin", ranks, Vector3(-.03,1.13,side*.29), Vector3(.15,.47,.13))
-	guard_part(shield, "red", ranks, Vector3(-.23,1.02,-.26), Vector3(.56,.08,.56), PI/2)
-	guard_part(box, "wood", ranks, Vector3(-.14,1.10,.33), Vector3(.045,2.13,.045))
-	guard_part(sphere, "iron", ranks, Vector3(-.14,2.22,.33), Vector3(.08,.23,.09))
+				ranks.append(Vector3(row * .88, 0, (file - 1) * .92))
+		guard_part(box, "indigo", squad, ranks, Vector3(0,1.10,0), Vector3(.3,.72,.48))
+		guard_part(box, "linen", squad, ranks, Vector3(-.02,.92,0), Vector3(.34,.17,.50))
+		guard_part(sphere, "skin", squad, ranks, Vector3(0,1.57,0), Vector3(.28,.34,.30))
+		guard_part(sphere, "cream", squad, ranks, Vector3(0,1.72,0), Vector3(.34,.19,.35))
+		for side in [-1,1]:
+			guard_part(box, "wood", squad, ranks, Vector3(0,.37,side*.13), Vector3(.15,.83,.14))
+			guard_part(box, "skin", squad, ranks, Vector3(-.03,1.13,side*.29), Vector3(.15,.47,.13))
+		guard_part(shield, "red", squad, ranks, Vector3(-.23,1.02,-.26), Vector3(.56,.08,.56), PI/2)
+		guard_part(box, "wood", squad, ranks, Vector3(-.14,1.10,.33), Vector3(.045,2.13,.045))
+		guard_part(sphere, "iron", squad, ranks, Vector3(-.14,2.22,.33), Vector3(.08,.23,.09))
 
-func guard_part(mesh: Mesh, surface: String, ranks: Array[Vector3], offset: Vector3,
+func guard_part(mesh: Mesh, surface: String, squad: Node3D, ranks: Array[Vector3], offset: Vector3,
 		dimensions: Vector3, tilt := 0.0) -> void:
 	var basis := Basis(Vector3.BACK, tilt).scaled_local(dimensions)
 	var transforms: Array[Transform3D] = []
 	for position in ranks:
 		transforms.append(Transform3D(basis,position+offset))
-	add_prop_batch(mesh,surface,transforms,false)
+	add_prop_batch(mesh,surface,transforms,false,squad)
 
 func make_horse(position: Vector3, heading: float) -> void:
 	var horse := Node3D.new()
@@ -440,7 +463,16 @@ func make_interface() -> void:
 	orders.add_child(ford_button)
 	repair_button.text = "Repair · 2 timber"
 	repair_button.pressed.connect(repair_bridge)
-	orders.add_child(repair_button)
+	var unit_orders := HBoxContainer.new()
+	stack.add_child(unit_orders)
+	for name in ["Engineers", "North squad", "South squad"]:
+		unit_picker.add_item(name)
+	unit_picker.item_selected.connect(func(_index): update_orders())
+	unit_orders.add_child(unit_picker)
+	unit_orders.add_child(repair_button)
+	post_button.pressed.connect(order_squad)
+	unit_orders.add_child(post_button)
+	stack.add_child(unit_status)
 	stack.add_child(supplies)
 	status.text = "Deliver water to Jaladurga."
 	stack.add_child(status)
@@ -477,15 +509,26 @@ func moving(key: int) -> float:
 
 func update_orders() -> void:
 	var can_route := not finished and cart.position.x < -BANK + .01
-	var repair_blocked := not dispatched or bridge_open or repair_left > 0.0 or timber < 2
+	var repair_blocked := not dispatched or bridge_open or repair_ordered or timber < 2
+	var selection := unit_picker.selected
+	var squad := maxi(0,selection - 1)
+	var deployed := squad_targets[squad] != squad_homes[squad]
+	var ford_ready := ford_secured()
 	var water_left := maxi(0,ceili(WATER_RESERVE-elapsed))
-	var next_hud: Array = [can_route,using_ford,repair_blocked,water_left,timber]
+	var next_hud: Array = [can_route,using_ford,repair_blocked,water_left,timber,selection,deployed,ford_ready,repair_ordered,repair_left > 0.0,finished]
 	if next_hud == hud_state:
 		return
 	hud_state = next_hud
 	bridge_button.disabled = not can_route or not using_ford
 	ford_button.disabled = not can_route or using_ford
+	repair_button.visible = selection == 0
 	repair_button.disabled = repair_blocked
+	post_button.visible = selection > 0
+	post_button.disabled = finished
+	post_button.text = "Return to gate" if deployed else "Secure ford"
+	unit_status.text = "Ford secured · faster crossing" if ford_ready else "Ford unguarded"
+	if repair_ordered:
+		unit_status.text += " · " + ("Repair underway" if repair_left > 0.0 else "Crew en route")
 	supplies.text = "Water reserve %ss   ·   Timber %s   ·   Route: %s" % [water_left,timber,"Ford" if using_ford else "Bridge"]
 	supplies.modulate = Color("#ffc88b") if water_left <= 12 else Color.WHITE
 
@@ -497,12 +540,37 @@ func choose_route(ford: bool) -> void:
 	update_orders()
 
 func repair_bridge() -> void:
-	if repair_button.disabled:
+	if not dispatched or bridge_open or repair_ordered or timber < 2:
 		return
 	timber -= 2
-	repair_left = REPAIR_TIME
-	status.text = "Carpenters are repairing the bridge."
+	repair_ordered = true
+	status.text = "Engineers heading to the bridge."
 	update_orders()
+
+func order_squad() -> void:
+	var index := unit_picker.selected - 1
+	if index < 0 or finished:
+		return
+	var home := squad_homes[index]
+	squad_targets[index] = FORD_POST + Vector3(index * 2.4,0,0) if squad_targets[index] == home else home
+	update_orders()
+
+func ford_secured() -> bool:
+	for index in range(squads.size()):
+		if squad_targets[index] != squad_homes[index] and squads[index].position == squad_targets[index]:
+			return true
+	return false
+
+func move_units(delta: float) -> void:
+	if finished:
+		return
+	for index in range(squads.size()):
+		squads[index].position = squads[index].position.move_toward(squad_targets[index],2.65 * delta)
+	if repair_ordered and repair_left == 0.0:
+		engineer.position = engineer.position.move_toward(BRIDGE_WORKSITE,2.4 * delta)
+		if engineer.position == BRIDGE_WORKSITE:
+			repair_left = REPAIR_TIME
+			status.text = "Engineers are repairing the bridge."
 
 func set_bridge(open: bool) -> void:
 	bridge_open = open
@@ -526,6 +594,14 @@ func restart() -> void:
 	elapsed = 0.0
 	unloading = 0.0
 	repair_left = 0.0
+	repair_ordered = false
+	engineer.position = CREW_HOME
+	engineer.reset_physics_interpolation()
+	unit_picker.select(0)
+	for index in range(squads.size()):
+		squad_targets[index] = squad_homes[index]
+		squads[index].position = squad_homes[index]
+		squads[index].reset_physics_interpolation()
 	timber = 2
 	dispatched = false
 	finished = false
@@ -623,6 +699,7 @@ func stop_legs() -> void:
 		limb.rotation.z = 0.0
 
 func move_cart(delta: float) -> void:
+	move_units(delta)
 	if not dispatched:
 		return
 	var before := elapsed
@@ -633,6 +710,7 @@ func move_cart(delta: float) -> void:
 	if repair_left > 0.0:
 		repair_left = maxf(0.0,repair_left-delta)
 		if is_zero_approx(repair_left):
+			repair_ordered = false
 			set_bridge(true)
 			status.text = "The bridge is open again."
 	if elapsed >= WATER_RESERVE:
@@ -655,7 +733,9 @@ func move_cart(delta: float) -> void:
 		stop_legs()
 		return
 	var offset := target - cart.position
-	var speed := 1.65 if using_ford and absf(cart.position.x) < BANK else 2.45
+	var speed := 2.45
+	if using_ford and absf(cart.position.x) < BANK:
+		speed = 2.10 if ford_secured() else 1.65
 	if offset.length() <= speed*delta:
 		moved += offset.length()
 		cart.position = target
@@ -686,6 +766,7 @@ func run_smoke_test() -> void:
 	assert(not bridge_open and cart.position.x < 0)
 	update_orders()
 	repair_bridge()
+	assert(repair_ordered and repair_left == 0.0)
 	for step in range(900):
 		move_cart(1.0/30.0)
 	assert(finished and cart.position == GATE and timber == 0)
@@ -694,9 +775,11 @@ func run_smoke_test() -> void:
 	for step in range(165):
 		move_cart(1.0/30.0)
 	choose_route(true)
+	unit_picker.select(2)
+	order_squad()
 	for step in range(1200):
 		move_cart(1.0/30.0)
-	assert(finished and cart.position == GATE and not bridge_open and timber == 2)
+	assert(finished and cart.position == GATE and not bridge_open and timber == 2 and ford_secured())
 	restart()
 	dispatch()
 	for step in range(1680):

@@ -1,7 +1,7 @@
 "use strict";
 
 const prefix = "jaladurga-web-";
-const cacheName = prefix + "2026-12-07-v5";
+const cacheName = prefix + "2026-12-07-v6";
 const assets = [
   "index.html", "index.js", "index.wasm", "index.pck", "index.png",
   "index.audio.worklet.js", "index.audio.position.worklet.js", "index.manifest.json",
