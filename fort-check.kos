@@ -1,0 +1,52 @@
+record FortMap {
+  width: Number
+  height: Number
+  keep: Number
+  blocked: Number[]
+  farms: Number[]
+  wells: Number[]
+}
+
+record RouteReport {
+  farm_reachable: Bool
+  well_reachable: Bool
+}
+
+fn reachable_tiles(map: FortMap) -> Number[] {
+  var seen: Number[] = [map.keep]
+  var index = 0
+  while index < seen.length() {
+    let point = seen[index]
+    let column = point % map.width
+    for next in [point - 1, point + 1, point - map.width, point + map.width] {
+      let wraps = (next == point - 1 and column == 0) or (next == point + 1 and column == map.width - 1)
+      if not wraps and next >= 0 and next < map.width * map.height and not map.blocked.contains(next) and not seen.contains(next) {
+        seen = seen.append(next)
+      }
+    }
+    index = index + 1
+  }
+  return seen
+}
+
+fn supplies(map: FortMap) -> RouteReport {
+  let reachable = reachable_tiles(map)
+  let farms = for farm in map.farms where reachable.contains(farm) { farm }
+  let wells = for well in map.wells where reachable.contains(well) { well }
+  return {farm_reachable: not farms.is_empty(), well_reachable: not wells.is_empty()}
+}
+
+workflow check_routes(map: FortMap) -> RouteReport {
+  result = supplies(map)
+}
+
+test "walls cut supply routes" {
+  result = supplies({width: 3, height: 2, keep: 0, blocked: [1, 4], farms: [3], wells: [5]})
+  expect result.farm_reachable
+  expect not result.well_reachable
+}
+
+test "a gate opening reconnects the well" {
+  result = supplies({width: 3, height: 2, keep: 0, blocked: [1], farms: [3], wells: [5]})
+  expect result.farm_reachable and result.well_reachable
+}

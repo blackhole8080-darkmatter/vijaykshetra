@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vijaykshetra · The River Fort</title>
+<link rel="stylesheet" href="style.css">
+<script src="game.js" defer></script>
+</head>
+<body>
+<header><div class="brand">VIJAYKSHETRA</div><div class="chapter">THE RIVER FORT</div><button id="restart">Restart</button></header>
+<main>
+<section class="brief"><h1>Hold the river fort</h1><p>Build your settlement, then hold the keep through three waves.</p></section>
+<div class="layout">
+<section class="field" aria-label="Battlefield">
+<div class="hud"><span id="phase">Planning</span><span id="supplies"></span></div>
+<canvas id="map" width="1000" height="650" aria-label="Isometric tile map"></canvas>
+<div class="view"><button id="rotate">Rotate view</button><button id="inspect">Low walls: off</button></div>
+</section>
+<aside aria-label="Build controls">
+<h2>Build your fort</h2>
+<p>Select a structure, then choose a tile. Use arrow keys and Enter when focused on the map.</p>
+<div id="build"></div>
+<button id="start" class="primary">Start the siege</button>
+<p id="status" role="status">Raids arrive from the east. Marked routes lead towards the keep.</p>
+</aside>
+</div>
+</main>
+</body>
+</html>
