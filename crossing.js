@@ -9,6 +9,39 @@ let camera = 0;
 let zoom = false;
 let hitTiles = [];
 let viewport = { scale: 1, x: 0, y: 0 };
+const TURN_MS = 850;
+const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
+const unitKeys = ["convoy","engineer","guard"];
+let motion = new Map();
+
+function updateMotion(before, now) {
+  for (const name of unitKeys) {
+    const from = before[name];
+    const to = mission[name].at;
+    const moved = !same(from,to);
+    const previous = motion.get(name);
+    motion.set(name, {
+      from, to, start:now, moved,
+      facing:moved ? [to[0]-from[0],to[1]-from[1]] : previous?.facing || [1,0],
+      wheel: (previous?.wheel || 0) + (previous?.moved ? 4.8 : 0),
+    });
+  }
+}
+
+function unitPose(name, now) {
+  const at = mission[name].at;
+  const state = motion.get(name);
+  if (!state) return { x:at[0],y:at[1],facing:[1,0],phase:0,moving:false };
+  const time = Math.min(1,Math.max(0,(now-state.start)/TURN_MS));
+  const progress = reduceMotion.matches ? 1 : time;
+  return {
+    x:state.from[0]+(state.to[0]-state.from[0])*progress,
+    y:state.from[1]+(state.to[1]-state.from[1])*progress,
+    facing:state.facing,
+    phase:state.wheel+(state.moved ? 4.8*progress : 0),
+    moving:state.moved && progress<1,
+  };
+}
 
 function fitViewport(width, height) {
   const scale = Math.min(width / 1200, Math.max(1, height - 108) / 680);
@@ -54,7 +87,7 @@ function groundHeight(x) {
   return x === 6 ? -0.07 : 0;
 }
 
-function terrainTile(x,y) {
+function terrainTile(x,y,seconds) {
   const salt = (x*29+y*17+x*y*3)%5;
   const height = groundHeight(x);
   const corners = [[-.5,-.5],[.5,-.5],[.5,.5],[-.5,.5]].map(([dx,dy]) => project(x+dx,y+dy,height));
@@ -65,8 +98,9 @@ function terrainTile(x,y) {
   if (x===6 && !same([x,y],BRIDGE) && !same([x,y],FORD)) {
     ink.strokeStyle="#87aba2";
     ink.beginPath();
-    ink.moveTo(...project(x-.25,y+.1,height));
-    ink.lineTo(...project(x+.18,y+.1,height));
+    const ripple = Math.sin(seconds*2+y*1.6)*.17;
+    ink.moveTo(...project(x-.28,y+ripple,height));
+    ink.lineTo(...project(x+.21,y+ripple+.06,height));
     ink.stroke();
   }
   hitTiles.push({x,y,at:project(x,y,height)});
@@ -83,7 +117,8 @@ function caption(x,y,z,text) {
   ink.fillText(text,a,b+1);
 }
 
-function draw() {
+function draw(now=performance.now()) {
+  const seconds = reduceMotion.matches ? 0 : now/1000;
   const width = canvas.clientWidth;
   const height = canvas.clientHeight;
   const density = Math.min(window.devicePixelRatio || 1, 2);
@@ -107,7 +142,8 @@ function draw() {
   const tiles = [];
   for (let y=0;y<HEIGHT;y++) for (let x=0;x<WIDTH;x++) tiles.push([x,y]);
   tiles.sort((a,b) => project(...a)[1]-project(...b)[1]);
-  for (const [x,y] of tiles) terrainTile(x,y);
+  for (const [x,y] of tiles) terrainTile(x,y,seconds);
+  const actors = unitKeys.map((name) => ({name,...unitPose(name,now)}));
   const sandstone = ["#8d775b","#ad916d"];
   for (const [x,y] of tiles) {
     if (same([x,y],BRIDGE)) {
@@ -132,14 +168,16 @@ function draw() {
       if (mission.unloadProgress > 0 && mission.unloadProgress < 5) {
         for (let porter = 0; porter < mission.haulers; porter++) {
           const offset = (porter - 1) * .17;
-          const progress = mission.unloadProgress % 2 === 0 ? .25 : .45;
-          slab(x-progress,y+.38+offset,.09,.09,.19,"#e3bd83",sandstone);
-          slab(x-progress+.06,y+.38+offset,.10,.10,.08,"#b58c5a",sandstone,.12);
+          const walk = .22 + .10*Math.sin(seconds*5+porter);
+          drawPerson(x-walk,y+.38+offset,0,"porter",seconds*12,!reduceMotion.matches,[1,0],true);
+          slab(x-walk+.08,y+.38+offset,.09,.09,.08,"#be925b",sandstone,.15);
         }
       }
       slab(x,y,.76,.68,.47,"#ddbd92",sandstone);
       slab(x,y,.85,.82,.12,"#be8151",sandstone,.47);
       slab(x,y,.61,.58,.13,"#d89860",sandstone,.59);
+      drawFortDetail(x,y);
+      drawFlag(x,y,.72,seconds,"#b86a42");
       const level = Math.max(0, Math.min(1, mission.fort.water / 21));
       slab(x-.31,y+.34,.31,.32,.11,"#ab9471",sandstone);
       slab(x-.31,y+.34,.22,.21,.03,"#589c9b",sandstone,.06 + .07 * level);
@@ -152,20 +190,23 @@ function draw() {
       slab(x,y,.19,.19,.36,"#4f6348",["#43543d","#556648"]);
       slab(x,y,.39,.39,.18,"#60764c",["#4a6244","#6b7b50"],.25);
     }
-    for (const [name,color] of [["convoy","#e8bd6d"],["engineer","#7bd0be"],["guard","#b0b9ed"]]) {
-      if (!same(mission[name].at,[x,y])) continue;
-      const offset = name==="convoy" ? -.15 : name==="engineer" ? .19 : -.23;
-      const elevation = x===6 && y===2 ? .16 : 0;
-      if (name==="convoy") {
-        slab(x-.12,y+.14,.45,.32,.1,"#a17549",["#745339","#866044"],elevation+.06);
-        for (const side of [-.19,.19]) slab(x-.10,y+.14+side,.16,.07,.17,"#6b4d34",["#4f3c2c","#654b34"],elevation);
-        slab(x-.14,y+.14,.24,.21,.14,color,["#89643a","#996f3e"],elevation+.16);
-        slab(x+.25,y+.14,.26,.15,.13,"#cfbb91",["#907751","#ab9167"],elevation);
-      } else {
-        for (const side of [-.065,.065]) slab(x+offset+side,y+.13,.075,.09,.19,color,["#485d59","#627575"],elevation);
+    for (const actor of actors) {
+      if (Math.round(actor.x)!==x || Math.round(actor.y)!==y) continue;
+      const elevation = y===2 ? Math.max(0,.15*(1-Math.abs(actor.x-6))) : 0;
+      if (actor.name==="convoy") {
+        drawCart(actor,elevation);
+        continue;
+      }
+      const [u,v] = actor.facing;
+      const working = actor.name==="engineer" && mission.repairProgress>0 && !mission.bridge;
+      for (const side of [-.12,.12]) {
+        drawPerson(actor.x-v*side,actor.y+u*side,elevation,actor.name,
+          working ? seconds*10 : actor.phase+side*8,actor.moving,actor.facing,working);
       }
     }
   }
+  const focus = actors.find((actor) => actor.name===selected);
+  if (focus) caption(focus.x,focus.y,.49,UNIT_NAMES[selected]);
   caption(...DEPOT,.75,"WEST GRANARY");
   caption(...BRIDGE,.48,mission.bridge?"BRIDGE":"BRIDGE OUT");
   caption(...FORD,.46,"FORD");
@@ -176,7 +217,7 @@ function render() {
   const running = mission.phase==="running";
   const active = running || mission.phase==="planning";
   find("phase").textContent = {planning:"Planning",running:"Turn "+mission.turn+" / "+MISSION_LIMIT,won:"Convoy delivered",lost:"Mission failed"}[mission.phase];
-  find("integrity").textContent = "Fort "+Math.max(0,mission.integrity)+"/5 · Crates "+mission.supplies;
+  find("integrity").textContent = "Fort "+Math.max(0,mission.integrity)+"/5 · Water "+Math.max(0,mission.fort.water)+" · Grain "+Math.max(0,mission.fort.grain)+" · Timber "+mission.timber+" · Coins "+mission.treasury+" · Porters "+mission.haulers;
   find("status").textContent = mission.event;
   find("dispatch").disabled = mission.dispatched || !active;
   find("checkpoint").disabled = !active || mission.checkpoint || mission.timber===0;
@@ -242,7 +283,7 @@ canvas.onpointerdown = (event) => {
 };
 find("rotate").onclick = () => { camera=(camera+1)%4; draw(); };
 find("zoom").onclick = () => { zoom=!zoom; find("zoom").textContent=zoom?"Zoom out":"Zoom in"; draw(); };
-find("restart").onclick = () => { mission=newMission(); render(); };
+find("restart").onclick = () => { mission=newMission(); motion.clear(); render(); };
 const fullscreen = find("fullscreen");
 if (document.fullscreenEnabled) {
   fullscreen.hidden = false;
@@ -260,8 +301,21 @@ if (document.fullscreenEnabled) {
     draw();
   });
 }
-new ResizeObserver(draw).observe(canvas);
+new ResizeObserver(() => draw()).observe(canvas);
 setInterval(() => {
-  if (mission.phase==="running") { advance(mission); render(); }
-},850);
+  if (mission.phase!=="running") return;
+  const before = Object.fromEntries(unitKeys.map((name) => [name,mission[name].at]));
+  advance(mission);
+  updateMotion(before,performance.now());
+  render();
+},TURN_MS);
+let previousFrame = 0;
+function animateScene(now) {
+  if (!reduceMotion.matches && now-previousFrame>=1000/30) {
+    draw(now);
+    previousFrame=now;
+  }
+  requestAnimationFrame(animateScene);
+}
+requestAnimationFrame(animateScene);
 render();
