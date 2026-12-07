@@ -108,7 +108,22 @@ function draw() {
       slab(x,y,.96,.96,.34,"#c1a47d",sandstone);
       if (x===12 && (y===2 || y===6)) slab(x,y,.79,.79,.35,"#d4b68a",sandstone,.34);
     }
-    if (same([x,y],FORT)) slab(x,y,.76,.68,.67,"#ddbd92",sandstone);
+    if (same([x,y],FORT)) {
+      if (mission.unloadProgress > 0 && mission.unloadProgress < 5) {
+        for (let porter = 0; porter < mission.haulers; porter++) {
+          const offset = (porter - 1) * .17;
+          const progress = mission.unloadProgress % 2 === 0 ? .25 : .45;
+          slab(x-progress,y+.38+offset,.09,.09,.19,"#e3bd83",sandstone);
+          slab(x-progress+.06,y+.38+offset,.10,.10,.08,"#b58c5a",sandstone,.12);
+        }
+      }
+      slab(x,y,.76,.68,.47,"#ddbd92",sandstone);
+      slab(x,y,.85,.82,.12,"#be8151",sandstone,.47);
+      slab(x,y,.61,.58,.13,"#d89860",sandstone,.59);
+      const level = Math.max(0, Math.min(1, mission.fort.water / 21));
+      slab(x-.31,y+.34,.31,.32,.11,"#ab9471",sandstone);
+      slab(x-.31,y+.34,.22,.21,.03,"#589c9b",sandstone,.06 + .07 * level);
+    }
     if (mission.checkpoint && x===10 && y===4) {
       slab(x,y-.3,.65,.2,.29,"#a99469",sandstone);
       slab(x,y+.3,.65,.2,.29,"#a99469",sandstone);
@@ -120,13 +135,21 @@ function draw() {
     for (const [name,color] of [["convoy","#e8bd6d"],["engineer","#7bd0be"],["guard","#b0b9ed"]]) {
       if (!same(mission[name].at,[x,y])) continue;
       const offset = name==="convoy" ? -.15 : name==="engineer" ? .19 : -.23;
-      slab(x+offset,y+.13,name==="convoy"?.43:.23,.24,.17,color,["#485d59","#627575"],x===6&&y===2?.16:0);
+      const elevation = x===6 && y===2 ? .16 : 0;
+      if (name==="convoy") {
+        slab(x-.12,y+.14,.45,.32,.1,"#a17549",["#745339","#866044"],elevation+.06);
+        for (const side of [-.19,.19]) slab(x-.10,y+.14+side,.16,.07,.17,"#6b4d34",["#4f3c2c","#654b34"],elevation);
+        slab(x-.14,y+.14,.24,.21,.14,color,["#89643a","#996f3e"],elevation+.16);
+        slab(x+.25,y+.14,.26,.15,.13,"#cfbb91",["#907751","#ab9167"],elevation);
+      } else {
+        for (const side of [-.065,.065]) slab(x+offset+side,y+.13,.075,.09,.19,color,["#485d59","#627575"],elevation);
+      }
     }
   }
-  caption(...DEPOT,.75,"WEST DEPOT");
+  caption(...DEPOT,.75,"WEST GRANARY");
   caption(...BRIDGE,.48,mission.bridge?"BRIDGE":"BRIDGE OUT");
   caption(...FORD,.46,"FORD");
-  caption(...FORT,1.06,"RIVER FORT");
+  caption(...FORT,1.06,"JALADURGA");
 }
 
 function render() {
@@ -136,18 +159,21 @@ function render() {
   find("integrity").textContent = "Fort "+Math.max(0,mission.integrity)+"/5 · Crates "+mission.supplies;
   find("status").textContent = mission.event;
   find("dispatch").disabled = mission.dispatched || !active;
-  find("checkpoint").disabled = !active || mission.checkpoint || mission.supplies===0;
+  find("checkpoint").disabled = !active || mission.checkpoint || mission.timber===0;
   find("engineer").disabled = find("guard").disabled = find("repair").disabled = find("hold").disabled = !active;
   document.querySelectorAll('input[name="crossing"]').forEach((input) => {
     input.checked = input.value===mission.route;
     input.disabled = !active || mission.convoy.crossed;
   });
+  find("manifest").value=mission.manifest;
+  find("manifest").disabled=mission.dispatched;
+  find("hire").disabled=!active || mission.treasury<3;
   draw();
 }
 
 function giveOrder(unit,at) {
   if (!order(mission,unit,at)) return;
-  mission.event = (unit==="engineer"?"Engineer":"Guard")+" ordered to "+(at[0]+1)+", "+(at[1]+1)+".";
+  mission.event = (unit==="engineer"?"Carpenters":"Guards")+" ordered to "+(at[0]+1)+", "+(at[1]+1)+".";
   render();
 }
 
@@ -160,14 +186,24 @@ find("repair").onclick = () => giveOrder("engineer",[5,2]);
 find("hold").onclick = () => giveOrder("guard",[10,4]);
 find("checkpoint").onclick = () => {
   mission.checkpoint=true;
-  mission.supplies--;
-  mission.event="Checkpoint built at the fort entrance.";
+  mission.timber--;
+  mission.event="Barricade built at the fort entrance.";
+  render();
+};
+find("manifest").onchange = (event) => {
+  mission.manifest=event.target.value;
+  render();
+};
+find("hire").onclick = () => {
+  mission.treasury-=3;
+  mission.haulers++;
+  mission.event="A porter joined the unloading crew.";
   render();
 };
 find("dispatch").onclick = () => {
   mission.dispatched=true;
   mission.phase="running";
-  mission.event="Convoy departed the west depot.";
+  mission.event="The ox cart left the west granary.";
   render();
 };
 document.querySelectorAll('input[name="crossing"]').forEach((input) => {

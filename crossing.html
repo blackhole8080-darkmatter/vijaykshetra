@@ -12,7 +12,7 @@
 <body>
 <header><div class="brand">VIJAYKSHETRA</div><a href="index.html">River Fort</a><button id="restart">Restart</button></header>
 <main>
-<section class="brief"><h1>The Last Crossing</h1><p>Get the convoy from the west depot to the river fort. The bridge will go down during the mission.</p></section>
+<section class="brief"><h1>The Last Crossing</h1><p>An ox cart must reach Jaladurga before the river fort runs out of water and grain. The timber bridge will fail during the crossing.</p></section>
 <div class="layout">
 <section class="field" aria-label="Battlefield">
 <div class="hud"><span id="phase">Planning</span><span id="integrity"></span></div>
@@ -23,9 +23,9 @@
 <h2>Mission orders</h2>
 <p>Select a squad and click a land tile, or use its shortcut order.</p>
 <div class="orders">
-<button id="engineer" aria-pressed="true">Engineer squad</button>
-<button id="guard" aria-pressed="false">Guard squad</button>
-<button id="repair">Engineer to bridge</button>
+<button id="engineer" aria-pressed="true">Carpenters</button>
+<button id="guard" aria-pressed="false">Fort guards</button>
+<button id="repair">Carpenters to bridge</button>
 <button id="hold">Guard to fort</button>
 <button id="checkpoint">Build checkpoint Â· 1 crate</button>
 </div>
@@ -33,9 +33,16 @@
 <label><input name="crossing" type="radio" value="bridge" checked> Bridge</label>
 <label><input name="crossing" type="radio" value="ford"> Ford</label>
 </fieldset>
-<button id="dispatch" class="primary">Dispatch convoy</button>
+<label class="manifest" for="manifest">Ox-cart cargo
+<select id="manifest">
+<option value="balanced">Balanced · 18 water, 12 grain, 2 timber</option>
+<option value="water">Water-heavy · 30 water, 4 grain</option>
+<option value="timber">Timber-heavy · 10 water, 8 grain, 6 timber</option>
+</select></label>
+<button id="hire">Hire a porter · 3 coins</button>
+<button id="dispatch" class="primary">Dispatch ox cart</button>
 <p id="status" role="status"></p>
-</aside>
+<p class="mission-note">Jaladurga is a fictional river fort. The mission takes its visual cues from ancient central India.</p></aside>
 </div>
 </main>
 </body>

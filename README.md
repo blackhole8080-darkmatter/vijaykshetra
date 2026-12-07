@@ -21,3 +21,9 @@ The game uses an isometric canvas and runs locally in the browser. The independe
 The second mission adds a rotatable 2.5D map, engineer and guard orders, a fort checkpoint, and a convoy with two routes. Open [The Last Crossing](https://blackhole8080-darkmatter.github.io/vijaykshetra/crossing.html) from the mission link in River Fort. You can reopen the bridge with the engineer or switch the convoy to the ford while it is en route.
 
 The Kosika fixtures verify that the ford keeps the fort reachable after the bridge closes, and that closing both crossings isolates the fort.
+
+### Jaladurga economy update
+
+The Last Crossing is now set in a fictional ancient Indian river valley, with central India in the late centuries BCE as the visual reference. Jaladurga is an invented setting. The fort and gameplay are stylized.
+
+Restock the fort with at least 12 water and 10 grain by the end of unloading. Hire porters for three coins to unload faster. Carpenters spend two timber and two turns repairing the bridge, and the ford slows the ox cart. A barricade costs one timber.
