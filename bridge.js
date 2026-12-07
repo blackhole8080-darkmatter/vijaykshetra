@@ -5,6 +5,7 @@ const HEIGHT = 9;
 const BRIDGE = [6, 2];
 const FORD = [6, 6];
 const DEPOT = [1, 4];
+const MARKET = [2, 4];
 const FORT = [11, 4];
 const BRIDGE_DEADLINE = 5;
 const MISSION_LIMIT = 40;
@@ -22,7 +23,7 @@ function newMission() {
     phase: "planning", turn: 0, bridge: true, integrity: 5, treasury: 6,
     fort: { water: 21, grain: 21 },
     timber: 3, haulers: 1, repairProgress: 0, unloadProgress: 0,
-    manifest: "balanced",
+    manifest: "balanced", marketGrain: 0, patronContract: false,
     route: "bridge", checkpoint: false, dispatched: false,
     engineer: { at: [4, 2], target: [4, 2] },
     guard: { at: [9, 4], target: [9, 4] },
@@ -57,6 +58,23 @@ function order(mission, squad, at) {
   return true;
 }
 
+function marketDeal(mission, deal) {
+  if (mission.phase !== "planning") return false;
+  if (deal === "grain" && !mission.marketGrain && mission.treasury >= 3) {
+    mission.treasury -= 3;
+    mission.marketGrain = 6;
+    mission.event = "The market added six grain to the ox cart.";
+    return true;
+  }
+  if (deal === "patron" && !mission.patronContract) {
+    mission.patronContract = true;
+    mission.treasury += 3;
+    mission.event = "The patron paid three coins. Mitra’s carpenters are committed until turn eight.";
+    return true;
+  }
+  return false;
+}
+
 function advance(mission) {
   if (mission.phase !== "running") return;
   mission.turn++;
@@ -66,11 +84,13 @@ function advance(mission) {
     mission.bridge = false;
     mission.event = "The bridge is out. Send the carpenters to the west end of the bridge or switch to the ford.";
   }
+  const carpenterBusy = mission.patronContract && mission.turn < 8;
   for (const squad of [mission.engineer,mission.guard]) {
+    if (squad === mission.engineer && carpenterBusy) continue;
     const [next] = path(squad.at,squad.target,mission.bridge);
     if (next) squad.at = next;
   }
-  if (!mission.bridge && same(mission.engineer.at,[5,2]) && mission.timber >= 2) {
+  if (!carpenterBusy && !mission.bridge && same(mission.engineer.at,[5,2]) && mission.timber >= 2) {
     mission.repairProgress++;
     if (mission.repairProgress === 2) {
       mission.timber -= 2;
@@ -109,7 +129,7 @@ function advance(mission) {
     if (mission.unloadProgress >= 5) {
       const cargo = MANIFESTS[mission.manifest];
       mission.fort.water += cargo.water;
-      mission.fort.grain += cargo.grain;
+      mission.fort.grain += cargo.grain + mission.marketGrain;
       mission.timber += cargo.timber;
       if (mission.fort.water >= 12 && mission.fort.grain >= 10) {
         mission.phase = "won";
@@ -129,4 +149,4 @@ function advance(mission) {
   }
 }
 
-if (typeof module !== "undefined") module.exports = { newMission, path, advance, order, BRIDGE, FORD, DEPOT, FORT };
+if (typeof module !== "undefined") module.exports = { newMission, path, advance, order, marketDeal, BRIDGE, FORD, DEPOT, FORT };

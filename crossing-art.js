@@ -152,3 +152,21 @@ function drawRampart(x,y,tower) {
     artLine([project(x+.495,y-.48,z),project(x+.495,y+.48,z)],"#715940",.8);
   }
 }
+
+function drawMarket(x,y) {
+  const wood=["#805a39","#ac7b4e"];
+  for (const offset of [-.22,.22]) {
+    const stallX=x+offset;
+    slab(stallX,y,.31,.43,.09,"#b58a54",wood,.10);
+    for (const side of [-.15,.15]) {
+      artLine([project(stallX+side,y-.18,0),project(stallX+side,y-.18,.40)],"#715137",1.4);
+      artLine([project(stallX+side,y+.18,0),project(stallX+side,y+.18,.40)],"#715137",1.4);
+    }
+    for (let stripe=0;stripe<4;stripe++) {
+      const left=stallX-.18+stripe*.09, right=left+.09;
+      polygon([project(left,y-.23,.41),project(right,y-.23,.41),project(right,y+.23,.34),project(left,y+.23,.34)],stripe%2?"#dcaa62":"#a54e3e");
+    }
+    const [a,b]=project(stallX,y+.22,.15);
+    artOval(a,b,3.8,3.1,"#e4be76");
+  }
+}

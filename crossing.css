@@ -35,3 +35,6 @@ legend{color:var(--muted);padding:0 6px}
 }
 .map-controls #locate-granary{border-color:#b19860;color:#f2d394}
 @media(max-width:420px){.map-controls{flex-wrap:wrap;justify-content:flex-end}}
+.market-actions{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px}
+.history-note{grid-column:1/-1;border-top:1px solid var(--line);padding-top:7px}
+.history-note a{color:var(--gold)}

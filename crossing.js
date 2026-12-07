@@ -183,6 +183,7 @@ function draw(now=performance.now()) {
     }
     if (same([x,y],FORD)) slab(x,y,1,.75,.08,"#8b967f",["#6d7868","#777c65"],-.07);
     if (same([x,y],DEPOT)) drawGranary(x,y);
+    if (same([x,y],MARKET)) drawMarket(x,y);
     if (((x===1 || x===2) && (y===2 || y===6)) || (x===9 && y===6)) drawFarm(x,y,seconds);
     if ((x===2 && y===3) || (x===3 && y===5) || (x===10 && y===3)) drawDwelling(x,y);
     if (x>=10 && y>=2 && y<=6 && (x===12 || y===2 || y===6)) {
@@ -232,6 +233,7 @@ function draw(now=performance.now()) {
   const focus = actors.find((actor) => actor.name===selected);
   if (focus) caption(focus.x,focus.y,.49,UNIT_NAMES[selected]);
   caption(...DEPOT,.99,"WEST GRANARY · START",true);
+  caption(...MARKET,.52,"MARKET");
   caption(...BRIDGE,.48,mission.bridge?"BRIDGE":"BRIDGE OUT");
   caption(...FORD,.46,"FORD");
   caption(...FORT,1.06,"JALADURGA");
@@ -253,6 +255,10 @@ function render() {
   find("manifest").value=mission.manifest;
   find("manifest").disabled=mission.dispatched;
   find("hire").disabled=!active || mission.treasury<3;
+  find("buy-grain").disabled=mission.phase!=="planning" || mission.marketGrain>0 || mission.treasury<3;
+  find("patron").disabled=mission.phase!=="planning" || mission.patronContract;
+  find("buy-grain").textContent=mission.marketGrain ? "6 extra grain loaded" : "Buy 6 grain · 3 coins";
+  find("patron").textContent=mission.patronContract ? "Patron paid · carpenters free on turn 8" : "Patron’s commission · earn 3 coins";
   draw();
 }
 
@@ -279,6 +285,8 @@ find("manifest").onchange = (event) => {
   mission.manifest=event.target.value;
   render();
 };
+find("buy-grain").onclick = () => { if (marketDeal(mission,"grain")) render(); };
+find("patron").onclick = () => { if (marketDeal(mission,"patron")) render(); };
 find("hire").onclick = () => {
   mission.treasury-=3;
   mission.haulers++;
