@@ -8,6 +8,12 @@ let selected = "engineer";
 let camera = 0;
 let zoom = false;
 let hitTiles = [];
+let viewport = { scale: 1, x: 0, y: 0 };
+
+function fitViewport(width, height) {
+  const scale = Math.min(width / 1200, Math.max(1, height - 108) / 680);
+  return { scale, x: (width - 1120 * scale) / 2, y: (height - 680 * scale) / 2 };
+}
 
 function project(x,y,z=0) {
   const turn = Math.PI / 4 + camera * Math.PI / 2;
@@ -78,11 +84,25 @@ function caption(x,y,z,text) {
 }
 
 function draw() {
-  const sky = ink.createLinearGradient(0,0,0,680);
+  const width = canvas.clientWidth;
+  const height = canvas.clientHeight;
+  const density = Math.min(window.devicePixelRatio || 1, 2);
+  if (!width || !height) return;
+  const pixelsWide = Math.round(width * density);
+  const pixelsHigh = Math.round(height * density);
+  if (canvas.width !== pixelsWide || canvas.height !== pixelsHigh) {
+    canvas.width = pixelsWide;
+    canvas.height = pixelsHigh;
+  }
+  viewport = fitViewport(width, height);
+  ink.setTransform(density,0,0,density,0,0);
+  const sky = ink.createLinearGradient(0,0,0,height);
   sky.addColorStop(0,"#495951");
   sky.addColorStop(1,"#1d211c");
   ink.fillStyle=sky;
-  ink.fillRect(0,0,1120,680);
+  ink.fillRect(0,0,width,height);
+  ink.translate(viewport.x, viewport.y);
+  ink.scale(viewport.scale, viewport.scale);
   hitTiles = [];
   const tiles = [];
   for (let y=0;y<HEIGHT;y++) for (let x=0;x<WIDTH;x++) tiles.push([x,y]);
@@ -215,14 +235,32 @@ document.querySelectorAll('input[name="crossing"]').forEach((input) => {
 });
 canvas.onpointerdown = (event) => {
   const box=canvas.getBoundingClientRect();
-  const x=(event.clientX-box.left)*canvas.width/box.width;
-  const y=(event.clientY-box.top)*canvas.height/box.height;
+  const x=(event.clientX-box.left-viewport.x)/viewport.scale;
+  const y=(event.clientY-box.top-viewport.y)/viewport.scale;
   const tile=hitTiles.find((point) => Math.abs(x-point.at[0])/(zoom?62:53)+Math.abs(y-point.at[1])/(zoom?32:28)<1);
   if (tile) giveOrder(selected,[tile.x,tile.y]);
 };
 find("rotate").onclick = () => { camera=(camera+1)%4; draw(); };
 find("zoom").onclick = () => { zoom=!zoom; find("zoom").textContent=zoom?"Zoom out":"Zoom in"; draw(); };
 find("restart").onclick = () => { mission=newMission(); render(); };
+const fullscreen = find("fullscreen");
+if (document.fullscreenEnabled) {
+  fullscreen.hidden = false;
+  fullscreen.onclick = async () => {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else await document.documentElement.requestFullscreen();
+    } catch {
+      mission.event = "Full screen is unavailable. The map still fills the game window.";
+      render();
+    }
+  };
+  document.addEventListener("fullscreenchange", () => {
+    fullscreen.textContent = document.fullscreenElement ? "Exit full screen" : "Full screen";
+    draw();
+  });
+}
+new ResizeObserver(draw).observe(canvas);
 setInterval(() => {
   if (mission.phase==="running") { advance(mission); render(); }
 },850);
