@@ -108,12 +108,14 @@ function terrainTile(x,y,seconds) {
 
 function caption(x,y,z,text,highlight=false) {
   const [a,b] = project(x,y,z);
-  ink.font="600 13px system-ui";
+  ink.font=highlight?"600 14px system-ui":"550 12px system-ui";
   ink.textAlign="center";
-  const w = ink.measureText(text).width+14;
-  ink.fillStyle=highlight?"#dcb16b":"#151c18";
-  ink.fillRect(a-w/2,b-14,w,20);
-  ink.fillStyle=highlight?"#242019":"#f5e6ca";
+  const w = ink.measureText(text).width+18;
+  ink.beginPath();
+  ink.roundRect(a-w/2,b-14,w,21,6);
+  ink.fillStyle=highlight?"#ecd09a":"#14211ddd";
+  ink.fill();
+  ink.fillStyle=highlight?"#29251c":"#f5ecd8";
   ink.fillText(text,a,b+1);
 }
 
@@ -233,8 +235,17 @@ function render() {
   const running = mission.phase==="running";
   const active = running || mission.phase==="planning";
   find("phase").textContent = {planning:"Planning",running:"Turn "+mission.turn+" / "+MISSION_LIMIT,won:"Convoy delivered",lost:"Mission failed"}[mission.phase];
-  find("integrity").textContent = "Fort "+Math.max(0,mission.integrity)+"/5 · Water "+Math.max(0,mission.fort.water)+" · Grain "+Math.max(0,mission.fort.grain)+" · Timber "+mission.timber+" · Coins "+mission.treasury+" · Porters "+mission.haulers;
-  find("status").textContent = mission.event;
+  find("fort-value").textContent = Math.max(0,mission.integrity)+"/5";
+  find("timber-value").textContent = mission.timber;
+  find("coins-value").textContent = mission.treasury;
+  find("porters-value").textContent = mission.haulers;
+  for (const resource of ["water","grain"]) {
+    const value = find(resource+"-value");
+    value.textContent = Math.max(0,mission.fort[resource]);
+    value.classList.toggle("low",mission.fort[resource]<=5);
+  }
+  find("status").textContent = mission.phase==="planning" && mission.event.startsWith("The bridge is open")
+    ? "Deliver water and grain to Jaladurga." : mission.event;
   find("dispatch").disabled = mission.dispatched || !active;
   find("checkpoint").disabled = !active || mission.checkpoint || mission.timber===0;
   find("engineer").disabled = find("guard").disabled = find("repair").disabled = find("hold").disabled = !active;

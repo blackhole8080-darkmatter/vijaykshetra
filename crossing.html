@@ -5,10 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Vijaykshetra · The Last Crossing</title>
 <link rel="stylesheet" href="style.css">
-<link rel="stylesheet" href="crossing.css?v=riverlight-1">
-<script src="bridge.js?v=riverlight-1" defer></script>
-<script src="crossing-art.js?v=riverlight-1" defer></script>
-<script src="crossing.js?v=riverlight-1" defer></script>
+<link rel="stylesheet" href="crossing.css?v=interface-1">
+<script src="bridge.js?v=interface-1" defer></script>
+<script src="crossing-art.js?v=interface-1" defer></script>
+<script src="crossing.js?v=interface-1" defer></script>
 </head>
 <body>
 <header><div class="brand">VIJAYKSHETRA</div><a href="index.html">River Fort</a><button id="restart">Restart</button><button id="fullscreen" hidden>Full screen</button></header>
@@ -16,7 +16,14 @@
 <section class="field" aria-label="Jaladurga land map">
 <div class="hud">
 <span id="phase">Planning</span>
-<span id="integrity"></span>
+<dl class="resources" aria-label="Resources">
+<div><dt>Fort</dt><dd id="fort-value">5/5</dd></div>
+<div class="essential"><dt>Water</dt><dd id="water-value">21</dd></div>
+<div class="essential"><dt>Grain</dt><dd id="grain-value">21</dd></div>
+<div><dt>Timber</dt><dd id="timber-value">3</dd></div>
+<div><dt>Coins</dt><dd id="coins-value">6</dd></div>
+<div><dt>Porters</dt><dd id="porters-value">1</dd></div>
+</dl>
 <div class="map-controls"><button id="locate-granary" aria-pressed="false">Find west granary</button><button id="camera-mode" aria-pressed="false">3D view</button><button id="rotate">Rotate</button><button id="zoom">Zoom in</button></div>
 </div>
 <canvas id="battlefield" width="1120" height="680" aria-label="Full land map of Jaladurga, including the west granary, bridge, ford, and fort."></canvas>
@@ -24,12 +31,12 @@
 <section class="mission-dock" aria-labelledby="mission-title">
 <div class="mission-copy">
 <h1 id="mission-title">The Last Crossing</h1>
-<p>Deliver water and grain to Jaladurga.</p>
-<p id="status" role="status"></p>
+
+<p id="status" role="status">Deliver water and grain to Jaladurga.</p>
 </div>
 <button id="dispatch" class="primary">Dispatch ox cart</button>
 <details class="mission-orders">
-<summary>Mission orders</summary>
+<summary>Orders</summary>
 <div class="order-panel">
 <p>Select a squad and click a land tile, or use a shortcut order.</p>
 <div class="orders">
