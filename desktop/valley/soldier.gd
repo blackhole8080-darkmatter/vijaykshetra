@@ -39,6 +39,13 @@ var air := 0.0
 var lift := 0.0
 var flash := 0.0
 var route: Array[Vector3] = []
+# the next step on the way, kept for a moment because it is dear to work out
+var step_to := Vector3.INF
+var step_for := Vector3.INF
+var step_age := 0.0
+var smash := {}            # a building in the way that has to come down
+var raids := false         # came to ruin what the player has built
+var aim := {}
 
 var body: Node3D
 var player: AnimationPlayer

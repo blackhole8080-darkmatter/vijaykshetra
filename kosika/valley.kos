@@ -163,13 +163,46 @@ fn matchlock() -> Thing {
 fn shield(name: Text, colour: Text) -> Thing {
   return {name: name, pieces: [piece("post", "gold", 0, 0, 0, 0.32, 0.03, 0.31), piece("dome", colour, 0, 0.02, 0, 0.28, 0.09, 0.28), piece("dome", "gold", 0, 0.09, 0, 0.07, 0.06, 0.07)], solids: []}
 }
+// What a player can put up. A farm is a fenced field anyone can walk through; a stake gate has a door of its own.
+fn farm() -> Thing {
+  let rows = for i in 0 until 6 { piece("box", "soil", 0, 0, -4 + i * 1.6, 10.6, 0.16, 0.9) }
+  let crop = for i in 0 until 24 { piece("post", if i % 2 == 0 { "crop" } else { "crop_ripe" }, -4.6 + (i % 6) * 1.84, 0.1, -4 + (i / 6).floor() * 2.67, 0.34, 0.85 + 0.15 * (i * 77).sin(), 0.05) }
+  let posts = for i in 0 until 5 { piece("post", "wood", -5.6 + i * 2.8, 0, -5, 0.11, 1.1, 0.09) }
+  return {name: "farm", pieces: rows.concat(crop).concat(posts).concat([piece("box", "wood_light", 0, 0.75, -5, 11.4, 0.12, 0.08), piece("post", "wood", 4.4, 0, 4.2, 0.09, 2.2, 0.07), piece("box", "wood", 4.4, 1.5, 4.2, 1.5, 0.1, 0.1), piece("dome", "thatch", 4.4, 2.1, 4.2, 0.3, 0.34, 0.3)]), solids: []}
+}
+fn barracks() -> Thing {
+  let shields = for i in 0 until 4 { piece("box", "gold", -4.2 + i * 2.8, 1.9, 3.06, 0.8, 0.8, 0.1) }
+  return {name: "barracks", pieces: [piece("box", "stone_dark", 0, 0, 0, 13, 0.5, 7), piece("box", "clay", 0, 0.5, 0, 12, 3.2, 6), piece("box", "trim", 0, 3.6, 0, 12.4, 0.25, 6.4), piece("roof", "cloth", 0, 3.8, 0, 13.6, 2.6, 8), piece("box", "wood", 0, 0.5, 3.03, 2, 2.5, 0.12), piece("box", "dark", -5.4, 1.6, 3.04, 0.8, 0.9, 0.1), piece("box", "dark", 5.4, 1.6, 3.04, 0.8, 0.9, 0.1), piece("post", "wood", 7.2, 0, 3.2, 0.09, 5.4, 0.07), piece("box", "cloth", 7.9, 3.6, 3.2, 1.3, 1.6, 0.06)].concat(shields), solids: [solid(0, 0, 6.3, 3.4)]}
+}
+fn stake_gate() -> Thing {
+  var out: Piece[] = [piece("box", "wood", 0, 4.1, 0, 6.4, 0.35, 0.5), piece("roof", "thatch", 0, 4.45, 0, 7, 0.9, 1.8)]
+  for s in [-1, 1] {
+    out = out.append(piece("post", "wood", s * 2.6, 0, 0, 0.34, 4.6, 0.28))
+    for i in 0 until 4 { out = out.append(piece("post", if i == 1 { "wood_light" } else { "wood" }, s * (3.1 + i * 0.52), 0, 0, 0.3, 2.9 + 0.3 * (i * 131).sin(), 0.05)) }
+  }
+  return {name: "stake_gate", pieces: out, solids: [solid(-3.65, 0, 1.25, 0.45), solid(3.65, 0, 1.25, 0.45)]}
+}
+fn stake_door() -> Thing {
+  let bars = for i in 0 until 8 { piece("box", "wood_light", -2.1 + i * 0.6, 0, 0, 0.2, 3, 0.14) }
+  return {name: "stake_door", pieces: bars.concat([piece("box", "wood", 0, 0.7, 0.05, 4.7, 0.2, 0.2), piece("box", "wood", 0, 2.1, 0.05, 4.7, 0.2, 0.2)]), solids: []}
+}
+// What each costs in gold, what it stands, half its footprint, what it earns a second and how many soldiers it feeds.
+record Build { thing: Text label: Text price: Number health: Number hx: Number hz: Number earns: Number feeds: Number }
+fn builds() -> Build[] {
+  return [
+    {thing: "palisade", label: "Wall", price: 8, health: 170, hx: 4.9, hz: 0.6, earns: 0, feeds: 0},
+    {thing: "stake_gate", label: "Gate", price: 20, health: 220, hx: 4.9, hz: 0.6, earns: 0, feeds: 0},
+    {thing: "lookout", label: "Watchtower", price: 55, health: 260, hx: 2.1, hz: 2.1, earns: 0, feeds: 0},
+    {thing: "farm", label: "Farm", price: 45, health: 110, hx: 5.8, hz: 5.2, earns: 0.35, feeds: 5},
+    {thing: "barracks", label: "Barracks", price: 80, health: 340, hx: 6.8, hz: 3.9, earns: 0, feeds: 0}]
+}
 fn things() -> Thing[] {
-  return [talwar(), matchlock(), shield("shield", "cloth"), shield("shield_raider", "raider"), wall(), tower(), gate(), keep(), hut(), granary(), temple(), tent(), lookout(), palisade(), bridge(), banner("banner", "cloth"), banner("banner_raider", "raider_light"), fire(), cart(), well()]
+  return [farm(), barracks(), stake_gate(), stake_door(), talwar(), matchlock(), shield("shield", "cloth"), shield("shield_raider", "raider"), wall(), tower(), gate(), keep(), hut(), granary(), temple(), tent(), lookout(), palisade(), bridge(), banner("banner", "cloth"), banner("banner_raider", "raider_light"), fire(), cart(), well()]
 }
 record Colour { name: Text colour: Text }
 fn colours() -> Colour[] {
   return for q in [["stone", "#c98f66"], ["stone_dark", "#8f6250"], ["trim", "#e8c39a"], ["dome", "#f1e2c8"], ["gold", "#f0b944"], ["cloth", "#b3262b"], ["wood", "#6b4632"], ["wood_light", "#9a6d4a"], ["clay", "#c08a63"], ["white", "#efe4cf"],
-    ["thatch", "#c9a35c"], ["dark", "#3a2630"], ["raider", "#3f2a56"], ["raider_light", "#6a3f8f"], ["flame", "#ff8a24"], ["flame_core", "#ffe48a"], ["water", "#3f8f96"], ["steel", "#cdd6e2"], ["leather", "#4a2c22"]] { {name: q[0], colour: q[1]} }
+    ["thatch", "#c9a35c"], ["dark", "#3a2630"], ["raider", "#3f2a56"], ["raider_light", "#6a3f8f"], ["flame", "#ff8a24"], ["flame_core", "#ffe48a"], ["water", "#3f8f96"], ["steel", "#cdd6e2"], ["leather", "#4a2c22"], ["soil", "#7a5238"], ["crop", "#7f9a3c"], ["crop_ripe", "#d9b04a"]] { {name: q[0], colour: q[1]} }
 }
 
 // ---------------------------------------------------------------- what stands where
@@ -220,7 +253,7 @@ fn items() -> Item[] {
     .concat([item("temple", p[7].x, p[7].z, 90, "temple"), item("bridge", 0, 10, 0, "road")])
 }
 
-record Valley { size: Number river: Number[][] river_width: Number places: Place[] roads: Road[] groves: Grove[] herds: Herd[] bands: Band[] rings: Ring[] things: Thing[] colours: Colour[] items: Item[] problems: Text[] }
+record Valley { size: Number river: Number[][] river_width: Number places: Place[] roads: Road[] groves: Grove[] herds: Herd[] bands: Band[] rings: Ring[] builds: Build[] things: Thing[] colours: Colour[] items: Item[] problems: Text[] }
 
 // ---------------------------------------------------------------- the checks
 
@@ -294,7 +327,7 @@ fn plan_problems(ps: Place[], rs: Road[]) -> Text[] {
 
 workflow main() -> Valley {
   step plan {
-    let out: Valley = {size: size(), river: river(), river_width: river_width(), places: places(), roads: roads(), groves: groves(), herds: herds(), bands: bands(), rings: rings(), things: things(), colours: colours(), items: items(), problems: plan_problems(places(), roads())}
+    let out: Valley = {size: size(), river: river(), river_width: river_width(), places: places(), roads: roads(), groves: groves(), herds: herds(), bands: bands(), rings: rings(), builds: builds(), things: things(), colours: colours(), items: items(), problems: plan_problems(places(), roads())}
     return out
   }
 }
@@ -327,4 +360,25 @@ test "every gap in a ring is open" {
     n
   }
   expect shut == [0, 0, 0, 0]
+}
+// A building nobody can afford at the start, or that never pays, would not be a choice.
+fn build_problems(all: Build[], first_gold: Number) -> Text[] {
+  var out: Text[] = []
+  for b in all {
+    if b.price > first_gold { out = out.append(b.label + " cannot be bought at the start") }
+    if b.earns > 0 and b.price / b.earns > 180 { out = out.append(b.label + " takes too long to pay back") }
+    if b.health < 100 { out = out.append(b.label + " falls at a touch") }
+  }
+  return out
+}
+test "every building can be bought at the start, and a farm pays for itself in three minutes" {
+  expect build_problems(builds(), 100) == []
+}
+test "a building that costs too much is caught" {
+  expect build_problems([{thing: "farm", label: "Farm", price: 900, health: 110, hx: 5, hz: 5, earns: 0.35, feeds: 5}], 100).length() == 2
+}
+test "whatever can be built has a shape" {
+  names = for t in things() { t.name }
+  missing = for b in builds() where not names.contains(b.thing) { b.thing }
+  expect missing == []
 }
