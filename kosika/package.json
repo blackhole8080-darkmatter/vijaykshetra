@@ -1,0 +1,6 @@
+{
+  "name": "vijaykshetra-kosika",
+  "private": true,
+  "type": "module",
+  "dependencies": { "meshoptimizer": "0.22.0" }
+}

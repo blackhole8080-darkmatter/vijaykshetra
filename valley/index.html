@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Vijaykshetra: Jaladurga valley</title>
+<meta name="claude:search" content="A playable third-person 3D game in an open river valley at dusk. The player walks, rides a horse, an elephant or a unicorn, fights with a sword or a matchlock, and commands a small company from above to free three camps and then hold a fort. Drawn in inked, flat-toned anime style.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+html, body { margin: 0; height: 100%; background: #1d1020; color: #fbeed6; overflow: hidden; font: 17px/1.5 system-ui, sans-serif; }
+canvas { display: block; outline: none; }
+#wait { position: fixed; inset: 0; display: flex; flex-direction: column; justify-content: flex-end; background: #1d1020 url(valley.jpg) center / cover; }
+#wait div { background: rgb(29 16 32 / .82); padding: 24px max(24px, 8vw) 32px; }
+h1 { margin: 0; color: #ffcf66; font-size: clamp(32px, 6vw, 52px); line-height: 1.05; }
+p { margin: 8px 0 16px; max-width: 62ch; }
+progress { width: 100%; height: 10px; accent-color: #ffcf66; }
+</style>
+</head>
+<body>
+<canvas id="canvas" tabindex="0">This game needs a browser that can draw in 3D.</canvas>
+<div id="wait"><div>
+<h1>Vijaykshetra</h1>
+<p id="say">Loading Jaladurga valley. It needs a keyboard and a mouse.</p>
+<progress id="bar"></progress>
+</div></div>
+<script src="../play3d/index.js"></script>
+<script>
+{
+	// The engine is the one play3d already has, so this folder holds only the valley.
+	const say = document.getElementById("say"), bar = document.getElementById("bar");
+	const fail = (why) => { say.textContent = "The valley could not start: " + (why && why.message || why); bar.remove(); };
+	const missing = Engine.getMissingFeatures({ threads: false });
+	if (missing.length) fail("this browser is missing " + missing.join(", "));
+	else new Engine({
+		args: [], canvas: document.getElementById("canvas"), canvasResizePolicy: 2, focusCanvas: true,
+		executable: "../play3d/index", mainPack: "valley.pck", gdextensionLibs: [], experimentalVK: false,
+		fileSizes: { "../play3d/index.wasm": 38034280, "valley.pck": 2416400 },
+	}).startGame({ onProgress(now, all) { if (all > 0) { bar.max = all; bar.value = now; } } })
+		.then(() => document.getElementById("wait").remove(), fail);
+}
+</script>
+</body>
+</html>

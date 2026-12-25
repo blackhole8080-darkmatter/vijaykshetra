@@ -1,0 +1,156 @@
+// Vijaykshetra: how people move in the valley.
+//
+// Every clip is keyed on the Kosika Software figure (std/software.kos) and the sword poses come
+// from std/software_fight.kos, so a move improved in Kosika improves in the game. build.mjs samples
+// the tracks and writes them into the character files the game loads.
+//
+//   kosika run kosika/moves.kos --json
+//   kosika test kosika/moves.kos
+
+import "std/software.kos"
+import "std/software_anime.kos"
+import "std/software_fight.kos"
+
+record Clip { name: Text seconds: Number loop: Bool tracks: SwTrack[] }
+
+// How far below the hips the lower foot reaches, so the standing foot stays on the ground.
+fn drop(thigh: Number, shin: Number) -> Number {
+  return 0.05 + 0.45 * thigh.cos() + 0.45 * (thigh + shin).cos()
+}
+
+fn thigh_at(phase: Number, swing: Number, lead: Number) -> Number { return 0 - swing * phase.sin() - lead }
+fn shin_at(phase: Number, bend: Number, soft: Number) -> Number { return soft + bend * (phase.cos()).max(0) }
+
+// One full stride, two steps. The knee bends while the leg swings forward. `lift` is how far the
+// body leaves the ground between steps, which a run does and a walk does not.
+fn stride(seconds: Number, swing: Number, lead: Number, bend: Number, soft: Number, arm: Number, elbow: Number, lean: Number, lift: Number) -> SwTrack[] {
+  let n = 12
+  var tl: SwKey[] = []
+  var tr: SwKey[] = []
+  var sl: SwKey[] = []
+  var sr: SwKey[] = []
+  var al: SwKey[] = []
+  var ar: SwKey[] = []
+  var hips: SwKey[] = []
+  var twist: SwKey[] = []
+  for i in 0 until n + 1 {
+    let t = seconds * i / n
+    let p = 360 * i / n
+    let a = thigh_at(p, swing, lead)
+    let b = thigh_at(p + 180, swing, lead)
+    let c = shin_at(p, bend, soft)
+    let d = shin_at(p + 180, bend, soft)
+    tl = tl.append(sw_key(t, a))
+    tr = tr.append(sw_key(t, b))
+    sl = sl.append(sw_key(t, c))
+    sr = sr.append(sw_key(t, d))
+    al = al.append(sw_key(t, arm * p.sin()))
+    ar = ar.append(sw_key(t, 0 - arm * p.sin()))
+    hips = hips.append(sw_key(t, drop(a, c).max(drop(b, d)) + lift * (2 * p).cos().abs()))
+    twist = twist.append(sw_key(t, 7 * p.sin()))
+  }
+  return [
+    sw_track("thigh_l", "x", tl), sw_track("thigh_r", "x", tr), sw_track("shin_l", "x", sl), sw_track("shin_r", "x", sr),
+    sw_track("arm_l", "x", al), sw_track("arm_r", "x", ar), sw_track("root", "py", hips), sw_track("chest", "y", twist)
+  ].concat(sw_pose(0, seconds, [sw_j("arm_l", "z", 10), sw_j("arm_r", "z", -10), sw_j("fore_l", "x", elbow), sw_j("fore_r", "x", elbow), sw_j("chest", "x", lean), sw_j("head", "x", 0 - lean * 0.6)]))
+}
+
+fn breathing(seconds: Number, low: Number, high: Number) -> SwTrack[] {
+  return [sw_track("root", "py", [sw_key(0, high), sw_key(seconds / 2, low), sw_key(seconds, high)])]
+}
+
+fn idle() -> SwTrack[] {
+  let body = sw_pose(0, 2.4, [sw_j("arm_l", "x", 4), sw_j("arm_l", "z", 9), sw_j("arm_r", "x", 2), sw_j("arm_r", "z", -9), sw_j("fore_l", "x", -14), sw_j("fore_r", "x", -18)])
+  return body.concat(breathing(2.4, 0.944, 0.95)).concat([sw_track("chest", "x", [sw_key(0, 1), sw_key(1.2, 3), sw_key(2.4, 1)])])
+}
+
+// Seated astride: thighs forward and wide, knees bent, hands low at the reins.
+fn seated(arm_r: Number, fore_r: Number) -> SwJoint[] {
+  return [sw_j("thigh_l", "x", -62), sw_j("thigh_l", "z", 36), sw_j("thigh_r", "x", -62), sw_j("thigh_r", "z", -36), sw_j("shin_l", "x", 74), sw_j("shin_r", "x", 74),
+    sw_j("arm_l", "x", -38), sw_j("arm_l", "z", 4), sw_j("fore_l", "x", -42), sw_j("arm_r", "x", arm_r), sw_j("arm_r", "z", -8), sw_j("fore_r", "x", fore_r)]
+}
+fn ride() -> SwTrack[] {
+  return sw_pose(0, 0.6, seated(-38, -42)).concat([
+    sw_track("root", "py", [sw_key(0, 0.95), sw_key(0.3, 0.985), sw_key(0.6, 0.95)]),
+    sw_track("chest", "x", [sw_key(0, 7), sw_key(0.3, 12), sw_key(0.6, 7)])])
+}
+// A cut from the saddle: up over the right shoulder, down and across.
+fn ride_cut() -> SwTrack[] {
+  let legs = for tr in sw_pose(0, 0.7, seated(-38, -42)) where tr.part != "arm_r" and tr.part != "fore_r" { tr }
+  return legs.concat(sw_pose(0, 0.7, [sw_j("root", "py", 0.96)])).concat([
+    sw_track("arm_r", "x", [sw_key(0, -60), sw_key(0.18, -165), sw_key(0.32, -70), sw_key(0.45, 5), sw_key(0.7, -38)]),
+    sw_track("arm_r", "z", [sw_key(0, -8), sw_key(0.18, -30), sw_key(0.32, -25), sw_key(0.7, -8)]),
+    sw_track("fore_r", "x", [sw_key(0, -42), sw_key(0.18, -50), sw_key(0.32, -8), sw_key(0.7, -42)]),
+    sw_track("chest", "y", [sw_key(0, 0), sw_key(0.18, 28), sw_key(0.4, -34), sw_key(0.7, 0)]),
+    sw_track("chest", "x", [sw_key(0, 7), sw_key(0.4, 24), sw_key(0.7, 7)])])
+}
+
+// The matchlock at the shoulder: right hand at the lock, left hand under the barrel.
+fn shouldered() -> SwJoint[] {
+  return [sw_j("root", "py", 0.925), sw_j("chest", "x", 4), sw_j("chest", "y", -18), sw_j("head", "y", 14), sw_j("head", "x", 4),
+    sw_j("arm_r", "x", -48), sw_j("arm_r", "z", -26), sw_j("fore_r", "x", -78), sw_j("arm_l", "x", -72), sw_j("arm_l", "z", -14), sw_j("fore_l", "x", -26),
+    sw_j("thigh_l", "x", -18), sw_j("shin_l", "x", 18), sw_j("thigh_r", "x", 14), sw_j("shin_r", "x", 10)]
+}
+fn aim() -> SwTrack[] { return sw_pose(0, 1, shouldered()) }
+fn shoot() -> SwTrack[] {
+  return sw_over(sw_pose(0, 0.5, shouldered()), [
+    sw_track("chest", "x", [sw_key(0, 4), sw_key(0.06, -9), sw_key(0.3, 4)]),
+    sw_track("arm_r", "x", [sw_key(0, -48), sw_key(0.06, -38), sw_key(0.3, -48)])])
+}
+fn hurt() -> SwTrack[] {
+  return sw_pose(0, 0.36, sw_guard()).concat([
+    sw_track("chest", "z", [sw_key(0, 0), sw_key(0.08, 16), sw_key(0.36, 0)]),
+    sw_track("head", "z", [sw_key(0, 0), sw_key(0.08, 18), sw_key(0.36, 0)])])
+}
+fn cheer() -> SwTrack[] {
+  let up = sw_pose(0, 0.9, [sw_j("arm_l", "z", 14), sw_j("fore_l", "x", -20), sw_j("fore_r", "x", -14), sw_j("arm_r", "z", -18)])
+  return up.concat([sw_track("arm_r", "x", [sw_key(0, -150), sw_key(0.45, -178), sw_key(0.9, -150)]), sw_track("root", "py", [sw_key(0, 0.95), sw_key(0.9, 0.95)])])
+}
+
+fn clips() -> Clip[] {
+  return [
+    {name: "idle", seconds: 2.4, loop: true, tracks: idle()},
+    {name: "walk", seconds: 1.0, loop: true, tracks: stride(1.0, 25, 0, 46, 4, 24, -18, 3, 0)},
+    {name: "run", seconds: 0.62, loop: true, tracks: stride(0.62, 44, 12, 88, 14, 48, -78, 15, 0.05)},
+    {name: "guard", seconds: 1.0, loop: true, tracks: sw_pose(0, 1, sw_guard())},
+    {name: "cut", seconds: 1.0, loop: false, tracks: sw_swing(sw_pose(0, 1.02, sw_guard()), 0)},
+    {name: "parry", seconds: 0.7, loop: false, tracks: sw_parry_at(sw_pose(0, 0.7, sw_guard()), 0)},
+    {name: "fall", seconds: 1.2, loop: false, tracks: sw_knockdown(sw_pose(0, 1.2, sw_guard()), 0, 0, 0, 1.2)},
+    {name: "leap", seconds: 0.5, loop: true, tracks: sw_pose(0, 0.5, sw_airborne())},
+    {name: "ride", seconds: 0.6, loop: true, tracks: ride()},
+    {name: "ride_cut", seconds: 0.7, loop: false, tracks: ride_cut()},
+    {name: "aim", seconds: 1.0, loop: true, tracks: aim()},
+    {name: "shoot", seconds: 0.5, loop: false, tracks: shoot()},
+    {name: "hurt", seconds: 0.36, loop: false, tracks: hurt()},
+    {name: "cheer", seconds: 0.9, loop: true, tracks: cheer()}
+  ]
+}
+
+record Moves { parts: SwPart[] clips: Clip[] }
+
+workflow main() -> Moves {
+  step make {
+    let out: Moves = {parts: sw_figure(), clips: clips()}
+    return out
+  }
+}
+
+// A looping clip must end where it began, or the figure would jerk once a cycle.
+fn seam(c: Clip) -> Number {
+  var worst = 0
+  for tr in c.tracks {
+    worst = worst.max((tr.keys[0].v - tr.keys[tr.keys.length() - 1].v).abs())
+  }
+  return worst
+}
+
+test "looping clips close without a jerk" {
+  open = for c in clips() where c.loop and seam(c) > 0.001 { c.name }
+  expect open.is_empty()
+}
+
+test "a walking or running foot never sinks into the ground" {
+  walk = stride(1.0, 25, 0, 46, 4, 24, -18, 3, 0)
+  scene = sw_scene("walk", 1, sw_figure(), walk, [sw_camera(0, [0, 1, 4], [0, 1, 0], 40)], [], [])
+  expect sw_foot_lowest(scene, 12) > 0 - 0.02
+}

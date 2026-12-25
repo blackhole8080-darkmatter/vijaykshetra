@@ -1,0 +1,330 @@
+// Vijaykshetra: the plan of Jaladurga valley, the first open piece of the world.
+//
+// Kosika lays out the river, the roads, the places and every building, then checks the plan before
+// the game is built from it: nothing stands in the water or on something else, a road crosses the
+// river only at the bridge or the ford, every camp can be reached from the fort, and a rider is
+// never far from something to do. Metres; x is east, z is south, and the bridge is near the middle.
+//
+//   kosika run kosika/valley.kos --json
+//   kosika test kosika/valley.kos
+
+// ---------------------------------------------------------------- the land
+
+// kind: fort, village, camp, temple or crossing. flat: how far the ground is levelled round it.
+record Place { name: Text kind: Text x: Number z: Number flat: Number height: Number }
+record Road { from: Text to: Text by: Number[][] }
+record Item { thing: Text x: Number z: Number turn: Number side: Text }
+record Grove { tree: Text x: Number z: Number r: Number n: Number }
+record Herd { beast: Text x: Number z: Number n: Number }
+// Something walled: a square or round ring, and the gaps people go in and out by.
+record Ring { name: Text round: Bool x: Number z: Number reach: Number gates: Number[][] }
+record Band { camp: Text swords: Number guns: Number chief: Bool }
+
+fn size() -> Number { return 1200 }
+fn river() -> Number[][] { return [[-60, -640], [25, -430], [-35, -230], [-6, -70], [0, 10], [14, 90], [-20, 200], [40, 330], [0, 470], [30, 640]] }
+fn river_width() -> Number { return 20 }
+
+fn place(name: Text, kind: Text, x: Number, z: Number, flat: Number, height: Number) -> Place {
+  return {name: name, kind: kind, x: x, z: z, flat: flat, height: height}
+}
+fn places() -> Place[] {
+  return [
+    place("Jaladurga", "fort", 170, 10, 74, 7), place("Nadigrama", "village", -150, 20, 48, 5),
+    place("Shailapura", "village", 330, -310, 46, 16), place("Vanagrama", "village", -390, 190, 46, 9),
+    place("Vyaghra camp", "camp", -370, -280, 40, 15), place("Naga camp", "camp", -190, 440, 40, 8), place("Gridhra camp", "camp", 400, 290, 40, 18),
+    place("Temple of dawn", "temple", 110, -430, 38, 24), place("Bridge", "crossing", 0, 10, 0, 0), place("Ford", "crossing", -20, 200, 0, 0)]
+}
+fn road(from: Text, to: Text, by: Number[][]) -> Road { return {from: from, to: to, by: by} }
+fn roads() -> Road[] {
+  return [
+    road("Jaladurga", "Nadigrama", [[170, 10], [112, 10], [16, 10], [-16, 10], [-150, 20]]),
+    road("Nadigrama", "Vyaghra camp", [[-150, 20], [-210, -90], [-290, -170], [-370, -280]]),
+    road("Nadigrama", "Vanagrama", [[-150, 20], [-250, 70], [-330, 150], [-390, 190]]),
+    road("Vanagrama", "Naga camp", [[-390, 190], [-330, 310], [-250, 400], [-190, 440]]),
+    road("Naga camp", "Jaladurga", [[-190, 440], [-120, 320], [-60, 215], [-20, 200], [30, 190], [110, 140], [170, 90], [170, 10]]),
+    road("Jaladurga", "Gridhra camp", [[170, 10], [170, 90], [260, 170], [330, 230], [400, 290]]),
+    road("Jaladurga", "Shailapura", [[170, 10], [232, 10], [290, -80], [280, -200], [330, -310]]),
+    road("Shailapura", "Temple of dawn", [[330, -310], [230, -350], [180, -420], [110, -430]])]
+}
+fn groves() -> Grove[] {
+  return [
+    {tree: "banyan", x: -430, z: 60, r: 95, n: 34}, {tree: "neem", x: -300, z: 260, r: 90, n: 46}, {tree: "neem", x: -480, z: 330, r: 110, n: 60},
+    {tree: "palm", x: -60, z: -130, r: 60, n: 24}, {tree: "palm", x: 70, z: 330, r: 60, n: 22}, {tree: "palm", x: -70, z: 110, r: 50, n: 18},
+    {tree: "banyan", x: 240, z: 390, r: 90, n: 26}, {tree: "neem", x: 420, z: 60, r: 110, n: 48}, {tree: "neem", x: 60, z: -300, r: 60, n: 22},
+    {tree: "banyan", x: 180, z: -520, r: 60, n: 14}, {tree: "neem", x: -180, z: -330, r: 100, n: 40}, {tree: "neem", x: 420, z: -470, r: 90, n: 30},
+    {tree: "rock", x: -330, z: -400, r: 130, n: 40}, {tree: "rock", x: 460, z: 180, r: 110, n: 34}, {tree: "rock", x: 240, z: -240, r: 100, n: 26}, {tree: "rock", x: 0, z: 0, r: 560, n: 60}]
+}
+fn herds() -> Herd[] {
+  return [{beast: "horse", x: 128, z: 48, n: 3}, {beast: "horse", x: -120, z: 60, n: 3}, {beast: "horse", x: 300, z: -270, n: 2}, {beast: "horse", x: -360, z: 220, n: 2},
+    {beast: "elephant", x: 205, z: 62, n: 1}, {beast: "elephant", x: -430, z: 220, n: 1}, {beast: "unicorn", x: 110, z: -398, n: 1}]
+}
+fn bands() -> Band[] {
+  return [{camp: "Vyaghra camp", swords: 9, guns: 2, chief: false}, {camp: "Naga camp", swords: 9, guns: 4, chief: false}, {camp: "Gridhra camp", swords: 11, guns: 4, chief: true}]
+}
+
+// ---------------------------------------------------------------- the buildings
+
+// shape: box (size is w, h, d), post (bottom radius, h, top radius), dome (radius, h, radius) or
+// roof (w, h, d, with its ridge along x). `at` is the middle of the foot.
+record Piece { shape: Text paint: Text at: Number[] size: Number[] turn: Number }
+// Where a walker cannot go: a box round (x, z), half as wide as hx, hz.
+record Solid { x: Number z: Number hx: Number hz: Number }
+record Thing { name: Text pieces: Piece[] solids: Solid[] }
+
+fn piece(shape: Text, paint: Text, x: Number, y: Number, z: Number, w: Number, h: Number, d: Number) -> Piece {
+  return {shape: shape, paint: paint, at: [x, y, z], size: [w, h, d], turn: 0}
+}
+fn turned(p: Piece, turn: Number) -> Piece { return {shape: p.shape, paint: p.paint, at: p.at, size: p.size, turn: turn} }
+fn solid(x: Number, z: Number, hx: Number, hz: Number) -> Solid { return {x: x, z: z, hx: hx, hz: hz} }
+
+// A chhatri: a small dome on four slim posts, the crown of every tower.
+fn chhatri(x: Number, y: Number, z: Number, r: Number) -> Piece[] {
+  let posts = for q in [[-1, -1], [1, -1], [-1, 1], [1, 1]] { piece("post", "trim", x + q[0] * r * 0.62, y, z + q[1] * r * 0.62, 0.13 * r, r * 1.1, 0.13 * r) }
+  return posts.concat([piece("box", "trim", x, y + r * 1.1, z, r * 1.9, r * 0.16, r * 1.9), piece("dome", "dome", x, y + r * 1.26, z, r * 0.86, r * 0.95, r * 0.86), piece("post", "gold", x, y + r * 2.15, z, r * 0.09, r * 0.5, 0.01)])
+}
+fn wall() -> Thing {
+  let merlons = for i in 0 until 6 { piece("box", "trim", -4.17 + i * 1.667, 6, 1.0, 0.95, 0.95, 0.42) }
+  return {name: "wall", pieces: [piece("box", "stone_dark", 0, 0, 0, 10.1, 0.8, 3), piece("box", "stone", 0, 0.8, 0, 10.02, 5.2, 2.4), piece("box", "trim", 0, 4.5, 0, 10.04, 0.22, 2.6)].concat(merlons), solids: [solid(0, 0, 5, 1.4)]}
+}
+fn tower() -> Thing {
+  let teeth = for i in 0 until 10 { turned(piece("box", "trim", 3.1 * (36 * i).cos(), 9.3, 3.1 * (36 * i).sin(), 0.5, 0.9, 1.05), 0 - 36 * i) }
+  return {name: "tower", pieces: [piece("post", "stone_dark", 0, 0, 0, 4.1, 1.2, 3.8), piece("post", "stone", 0, 1.2, 0, 3.7, 7.6, 3.2), piece("post", "trim", 0, 8.7, 0, 3.6, 0.6, 3.6), piece("post", "trim", 0, 4.6, 0, 3.55, 0.25, 3.55)].concat(teeth).concat(chhatri(0, 9.3, 0, 1.7)), solids: [solid(0, 0, 3.4, 3.4)]}
+}
+fn gate() -> Thing {
+  var out: Piece[] = [piece("box", "stone", 0, 5.4, 0, 6.4, 2.6, 4.2), piece("box", "trim", 0, 5.2, 0, 6.6, 0.35, 4.6), piece("box", "trim", 0, 8, 0, 6.8, 0.3, 4.6), piece("box", "gold", 0, 6.2, 2.15, 1.5, 1.0, 0.1), piece("box", "gold", 0, 6.2, -2.15, 1.5, 1.0, 0.1)]
+  for s in [-1, 1] {
+    out = out.concat([piece("box", "stone_dark", s * 4.7, 0, 0, 3.6, 1.1, 5.2), piece("box", "stone", s * 4.7, 1.1, 0, 3.3, 8, 4.8), piece("box", "trim", s * 4.7, 9.1, 0, 3.8, 0.4, 5.2),
+      piece("box", "cloth", s * 4.7, 4.2, 2.46, 1.3, 3.8, 0.06), piece("box", "cloth", s * 4.7, 4.2, -2.46, 1.3, 3.8, 0.06), turned(piece("box", "wood", s * 2.75, 0, 1.6, 0.25, 5.2, 2.9), 0)])
+    out = out.concat(chhatri(s * 4.7, 9.5, 0, 1.5))
+  }
+  return {name: "gate", pieces: out, solids: [solid(-4.7, 0, 1.8, 2.6), solid(4.7, 0, 1.8, 2.6)]}
+}
+fn keep() -> Thing {
+  var out: Piece[] = [piece("box", "stone_dark", 0, 0, 0, 24, 1.4, 20), piece("box", "stone", 0, 1.4, 0, 20, 7, 16), piece("box", "trim", 0, 8.2, 0, 21, 0.5, 17), piece("box", "stone", 0, 8.7, 0, 13, 5, 10), piece("box", "trim", 0, 13.5, 0, 14, 0.45, 11), piece("dome", "dome", 0, 13.9, 0, 4.3, 4.6, 4.3), piece("post", "gold", 0, 18.3, 0, 0.3, 2.4, 0.02),
+    piece("box", "stone_dark", -10.6, 1.4, 0, 1.6, 4.6, 4.4), piece("box", "gold", -11.42, 1.4, 0, 0.1, 3.9, 3.2), piece("box", "wood", -11.5, 1.4, 0, 0.12, 3.5, 2.7), piece("box", "trim", -13.4, 0, 0, 3, 0.7, 7), piece("box", "trim", -12.4, 0.7, 0, 1.4, 0.7, 6)]
+  for q in [[-1, -1], [1, -1], [-1, 1], [1, 1]] { out = out.concat(chhatri(q[0] * 8.6, 8.7, q[1] * 6.6, 1.7)) }
+  for i in 0 until 5 {
+    out = out.concat([piece("box", "dark", -7.2 + i * 3.6, 4, 8.02, 1.3, 2.4, 0.1), piece("box", "dark", -7.2 + i * 3.6, 4, -8.02, 1.3, 2.4, 0.1), piece("box", "trim", -7.2 + i * 3.6, 3.7, 8.12, 1.9, 0.25, 0.4), piece("box", "trim", -7.2 + i * 3.6, 3.7, -8.12, 1.9, 0.25, 0.4)])
+  }
+  return {name: "keep", pieces: out, solids: [solid(0, 0, 12, 10)]}
+}
+fn hut() -> Thing {
+  return {name: "hut", pieces: [piece("box", "stone_dark", 0, 0, 0, 7.4, 0.45, 6.2), piece("box", "clay", 0, 0.45, 0, 6.2, 2.7, 5), piece("roof", "thatch", 0, 3, 0, 8, 2.5, 7), piece("box", "wood", 0, 0.45, 2.52, 1.2, 2.1, 0.1), piece("box", "dark", 2, 1.4, 2.52, 0.9, 0.9, 0.08), piece("box", "dark", -2, 1.4, 2.52, 0.9, 0.9, 0.08), piece("box", "white", 0, 0.5, 2.54, 6.2, 0.5, 0.04), piece("post", "clay", 3.9, 0, 2.6, 0.32, 0.7, 0.2), piece("post", "clay", 4.4, 0, 2.0, 0.26, 0.55, 0.17)], solids: [solid(0, 0, 3.6, 3)]}
+}
+fn granary() -> Thing {
+  return {name: "granary", pieces: [piece("post", "stone_dark", 0, 0, 0, 4, 0.8, 4), piece("post", "clay", 0, 0.8, 0, 3.2, 4.6, 3.4), piece("dome", "thatch", 0, 5.2, 0, 4.2, 3, 4.2), piece("post", "wood", 0, 8, 0, 0.2, 0.9, 0.05), piece("box", "wood", 0, 0.8, 3.25, 1.4, 2.2, 0.3)], solids: [solid(0, 0, 3.4, 3.4)]}
+}
+fn temple() -> Thing {
+  var out: Piece[] = [piece("box", "stone_dark", 0, 0, 0, 22, 1.2, 30), piece("box", "trim", 0, 1.2, 0, 20, 0.9, 28), piece("box", "stone", 0, 2.1, -6, 12, 7, 12), piece("box", "trim", 0, 9.1, -6, 13, 0.6, 13), piece("roof", "trim", 0, 7.6, 7.5, 12, 1.6, 9), piece("box", "gold", 0, 2.1, 0.06, 2.6, 4.4, 0.1), piece("box", "dark", 0, 2.1, 0.12, 2.1, 4, 0.1)]
+  for i in 0 until 7 { out = out.append(piece("box", if i % 2 == 0 { "stone" } else { "trim" }, 0, 9.7 + i * 1.75, -6, 10.6 - i * 1.32, 1.78, 10.6 - i * 1.32)) }
+  out = out.concat([piece("dome", "gold", 0, 21.9, -6, 1.5, 1.2, 1.5), piece("post", "gold", 0, 23, -6, 0.3, 2.2, 0.02)])
+  for z in [4.4, 7.6, 10.8] { for x in [-4.8, 4.8] { out = out.concat([piece("post", "trim", x, 2.1, z, 0.55, 5.3, 0.45), piece("box", "trim", x, 7.2, z, 1.4, 0.4, 1.4)]) } }
+  for i in 0 until 4 { out = out.append(piece("box", "trim", 0, 0, 15.4 + i * 0.7, 8, 1.8 - i * 0.45, 0.72)) }
+  return {name: "temple", pieces: out, solids: [solid(0, -6, 6.4, 6.4)]}
+}
+fn tent() -> Thing {
+  return {name: "tent", pieces: [piece("post", "raider", 0, 0, 0, 3, 1.4, 2.7), piece("post", "raider_light", 0, 1.4, 0, 3.1, 2.4, 0.12), piece("post", "wood", 0, 3.6, 0, 0.07, 1.2, 0.05), piece("box", "dark", 0, 0, 2.82, 1.3, 1.9, 0.15)], solids: [solid(0, 0, 2.7, 2.7)]}
+}
+fn lookout() -> Thing {
+  let posts = for q in [[-1, -1], [1, -1], [-1, 1], [1, 1]] { piece("post", "wood", q[0] * 1.5, 0, q[1] * 1.5, 0.2, 7, 0.15) }
+  return {name: "lookout", pieces: posts.concat([piece("box", "wood", 0, 5.4, 0, 4, 0.25, 4), piece("box", "wood", 0, 6.2, 2, 4, 0.18, 0.12), piece("box", "wood", 0, 6.2, -2, 4, 0.18, 0.12), piece("box", "wood", 2, 6.2, 0, 0.12, 0.18, 4), piece("box", "wood", -2, 6.2, 0, 0.12, 0.18, 4), piece("roof", "thatch", 0, 7, 0, 4.8, 1.6, 4.8), piece("box", "wood", 0, 2.6, 1.5, 3, 0.16, 0.12), piece("box", "wood", 0, 2.6, -1.5, 3, 0.16, 0.12)]), solids: [solid(0, 0, 1.7, 1.7)]}
+}
+fn palisade() -> Thing {
+  let stakes = for i in 0 until 14 { piece("post", if i % 3 == 0 { "wood_light" } else { "wood" }, -4.55 + i * 0.7, 0, 0.1 * (i * 97).sin(), 0.32, 2.9 + 0.3 * (i * 131).sin(), 0.05) }
+  return {name: "palisade", pieces: stakes.concat([piece("box", "wood", 0, 1.6, 0.32, 9.8, 0.2, 0.14)]), solids: [solid(0, 0, 4.9, 0.45)]}
+}
+fn bridge() -> Thing {
+  var out: Piece[] = [piece("box", "wood_light", 0, -0.35, 0, 34, 0.35, 5.2)]
+  for i in 0 until 17 { out = out.append(piece("box", "wood", -16 + i * 2, -0.02, 0, 0.16, 0.07, 5.2)) }
+  for x in [-15.5, -8, 0, 8, 15.5] { for z in [-2.5, 2.5] { out = out.append(piece("post", "wood", x, -5.5, z, 0.32, 7, 0.24)) } }
+  for z in [-2.5, 2.5] { out = out.append(piece("box", "wood", 0, 1.1, z, 33, 0.16, 0.16)) }
+  return {name: "bridge", pieces: out, solids: [solid(0, -2.75, 17, 0.2), solid(0, 2.75, 17, 0.2)]}
+}
+fn banner(name: Text, cloth: Text) -> Thing {
+  return {name: name, pieces: [piece("post", "stone_dark", 0, 0, 0, 0.6, 0.5, 0.45), piece("post", "wood", 0, 0.4, 0, 0.1, 6.6, 0.07), piece("box", cloth, 0.85, 4.2, 0, 1.6, 2.5, 0.06), piece("box", "gold", 0.85, 6.7, 0, 1.8, 0.1, 0.1), piece("dome", "gold", 0, 7, 0, 0.17, 0.3, 0.17)], solids: [solid(0, 0, 0.4, 0.4)]}
+}
+fn fire() -> Thing {
+  let stones = for i in 0 until 7 { piece("dome", "stone_dark", 0.8 * (i * 51.4).cos(), 0, 0.8 * (i * 51.4).sin(), 0.26, 0.28, 0.26) }
+  return {name: "fire", pieces: stones.concat([turned(piece("box", "wood", 0, 0.08, 0, 1.1, 0.16, 0.16), 30), turned(piece("box", "wood", 0, 0.2, 0, 1.1, 0.16, 0.16), 105), piece("post", "flame", 0, 0.25, 0, 0.34, 1.1, 0.01), piece("post", "flame_core", 0.05, 0.3, 0.04, 0.2, 0.7, 0.01)]), solids: [solid(0, 0, 0.8, 0.8)]}
+}
+fn cart() -> Thing {
+  return {name: "cart", pieces: [piece("box", "wood", 0, 0.75, 0, 1.6, 0.2, 2.8), piece("box", "wood", 0.8, 0.95, 0, 0.1, 0.5, 2.8), piece("box", "wood", -0.8, 0.95, 0, 0.1, 0.5, 2.8), piece("box", "wood", 0, 0.7, 2.4, 0.12, 0.12, 2.2), piece("dome", "white", 0.2, 0.95, 0.5, 0.6, 0.7, 0.6), piece("dome", "white", -0.2, 0.95, -0.6, 0.62, 0.65, 0.62), piece("box", "wood_light", 0.98, 0.1, 0, 0.12, 1.2, 1.2), piece("box", "wood_light", -0.98, 0.1, 0, 0.12, 1.2, 1.2)], solids: [solid(0, 0, 1.1, 1.5)]}
+}
+fn well() -> Thing {
+  return {name: "well", pieces: [piece("post", "stone", 0, 0, 0, 1.5, 0.9, 1.4), piece("post", "water", 0, 0.9, 0, 1.1, 0.04, 1.1), piece("post", "wood", 1.3, 0, 0, 0.12, 2.6, 0.1), piece("post", "wood", -1.3, 0, 0, 0.12, 2.6, 0.1), piece("box", "wood", 0, 2.5, 0, 3, 0.16, 0.16), piece("roof", "thatch", 0, 2.6, 0, 3.6, 0.9, 2.4)], solids: [solid(0, 0, 1.5, 1.5)]}
+}
+// What people carry, held at the origin: a talwar pointing up, a matchlock pointing along z, a shield lying face up.
+fn talwar() -> Thing {
+  return {name: "talwar", pieces: [piece("post", "leather", 0, -0.09, 0, 0.018, 0.17, 0.018), piece("dome", "gold", 0, -0.11, 0, 0.035, 0.02, 0.035), piece("box", "gold", 0, 0.08, 0, 0.035, 0.025, 0.17), piece("box", "steel", 0, 0.1, 0, 0.012, 0.42, 0.052), piece("box", "steel", 0, 0.5, 0.012, 0.012, 0.22, 0.05), piece("box", "steel", 0, 0.7, 0.032, 0.011, 0.16, 0.04), piece("box", "steel", 0, 0.85, 0.052, 0.008, 0.07, 0.02)], solids: []}
+}
+fn matchlock() -> Thing {
+  return {name: "matchlock", pieces: [piece("box", "wood", 0, -0.05, -0.24, 0.045, 0.12, 0.3), piece("box", "wood", 0, -0.01, 0.2, 0.045, 0.06, 0.72), piece("box", "steel", 0, 0.045, 0.42, 0.03, 0.03, 1.1), piece("box", "gold", 0, 0.0, 0.5, 0.054, 0.075, 0.04), piece("box", "gold", 0, 0.0, 0.1, 0.054, 0.075, 0.04), piece("box", "steel", 0.03, 0.03, -0.02, 0.02, 0.07, 0.1)], solids: []}
+}
+fn shield(name: Text, colour: Text) -> Thing {
+  return {name: name, pieces: [piece("post", "gold", 0, 0, 0, 0.32, 0.03, 0.31), piece("dome", colour, 0, 0.02, 0, 0.28, 0.09, 0.28), piece("dome", "gold", 0, 0.09, 0, 0.07, 0.06, 0.07)], solids: []}
+}
+fn things() -> Thing[] {
+  return [talwar(), matchlock(), shield("shield", "cloth"), shield("shield_raider", "raider"), wall(), tower(), gate(), keep(), hut(), granary(), temple(), tent(), lookout(), palisade(), bridge(), banner("banner", "cloth"), banner("banner_raider", "raider_light"), fire(), cart(), well()]
+}
+record Colour { name: Text colour: Text }
+fn colours() -> Colour[] {
+  return for q in [["stone", "#c98f66"], ["stone_dark", "#8f6250"], ["trim", "#e8c39a"], ["dome", "#f1e2c8"], ["gold", "#f0b944"], ["cloth", "#b3262b"], ["wood", "#6b4632"], ["wood_light", "#9a6d4a"], ["clay", "#c08a63"], ["white", "#efe4cf"],
+    ["thatch", "#c9a35c"], ["dark", "#3a2630"], ["raider", "#3f2a56"], ["raider_light", "#6a3f8f"], ["flame", "#ff8a24"], ["flame_core", "#ffe48a"], ["water", "#3f8f96"], ["steel", "#cdd6e2"], ["leather", "#4a2c22"]] { {name: q[0], colour: q[1]} }
+}
+
+// ---------------------------------------------------------------- what stands where
+
+fn item(thing: Text, x: Number, z: Number, turn: Number, side: Text) -> Item { return {thing: thing, x: x, z: z, turn: turn, side: side} }
+
+// The fort: a square of walls 100 m across with a tower on each corner and a gate on three sides.
+fn fort(x: Number, z: Number) -> Item[] {
+  let h = 50
+  var out: Item[] = [item("keep", x + 14, z - 6, 0, "fort"), item("granary", x + 30, z + 32, 0, "fort"), item("hut", x + 30, z - 34, 0, "fort"), item("hut", x + 8, z - 36, 0, "fort"), item("hut", x - 24, z - 34, 0, "fort"), item("well", x - 14, z + 22, 0, "fort"),
+    item("banner", x - 42, z + 8, 0, "fort"), item("banner", x - 42, z - 8, 0, "fort"), item("banner", x + 8, z + 42, 0, "fort"), item("fire", x - 22, z + 32, 0, "fort"), item("cart", x - 32, z + 24, 40, "fort")]
+  for q in [[-1, -1], [1, -1], [-1, 1], [1, 1]] { out = out.append(item("tower", x + q[0] * h, z + q[1] * h, 0, "fort")) }
+  for s in [-1, 1] { out = out.append(item("gate", x + s * h, z, 90, "fort")) }
+  out = out.append(item("gate", x, z + h, 0, "fort"))
+  for i in 0 until 4 {
+    let d = 11.4 + i * 10
+    for s in [-1, 1] {
+      out = out.concat([item("wall", x - h, z + s * d, -90, "fort"), item("wall", x + h, z + s * d, 90, "fort"), item("wall", x + s * d, z + h, 0, "fort")])
+    }
+  }
+  for i in 0 until 10 { out = out.append(item("wall", x - 45 + i * 10, z - h, 180, "fort")) }
+  return out
+}
+fn village(p: Place, turn: Number) -> Item[] {
+  let homes = for i in 0 until 6 { item(if i == 2 { "granary" } else { "hut" }, p.x + 27 * (turn + i * 60).cos(), p.z + 27 * (turn + i * 60).sin(), 270 - turn - i * 60, "village") }
+  return homes.concat([item("well", p.x + 5, p.z + 8, 0, "village"), item("cart", p.x - 9, p.z + 9, 30, "village"), item("banner", p.x - 6, p.z - 9, 0, "village"), item("fire", p.x + 9, p.z - 8, 0, "village")])
+}
+// A camp: a ring of stakes with two openings, tents, a lookout and the banner to be taken.
+fn camp(p: Place, turn: Number) -> Item[] {
+  let ring = for i in 0 until 18 where i % 9 != 0 { item("palisade", p.x + 29 * (turn + i * 20).cos(), p.z + 29 * (turn + i * 20).sin(), 90 - turn - i * 20, "camp") }
+  let tents = for i in 0 until 5 { item("tent", p.x + 18 * (turn + 48 + i * 60).cos(), p.z + 18 * (turn + 48 + i * 60).sin(), 270 - turn - 48 - i * 60, "camp") }
+  return ring.concat(tents).concat([item("banner_raider", p.x, p.z, 0, "camp"), item("lookout", p.x + 14 * (turn - 28).cos(), p.z + 14 * (turn - 28).sin(), 0, "camp"), item("fire", p.x + 6, p.z + 5, 0, "camp"), item("cart", p.x - 8, p.z + 4, 70, "camp")])
+}
+fn camp_turn(name: Text) -> Number { return if name == "Vyaghra camp" { 45 } else if name == "Naga camp" { -55 } else { 222 } }
+fn rings() -> Ring[] {
+  let f = places()[0]
+  let camps = for p in places() where p.kind == "camp" {
+    let t = camp_turn(p.name)
+    {name: p.name, round: true, x: p.x, z: p.z, reach: 29, gates: [[p.x + 29 * t.cos(), p.z + 29 * t.sin()], [p.x - 29 * t.cos(), p.z - 29 * t.sin()]]}
+  }
+  let first: Ring = {name: f.name, round: false, x: f.x, z: f.z, reach: 50, gates: [[f.x - 50, f.z], [f.x + 50, f.z], [f.x, f.z + 50]]}
+  return [first].concat(camps)
+}
+fn items() -> Item[] {
+  let p = places()
+  return fort(p[0].x, p[0].z).concat(village(p[1], 32)).concat(village(p[2], 10)).concat(village(p[3], 25))
+    .concat(camp(p[4], camp_turn(p[4].name))).concat(camp(p[5], camp_turn(p[5].name))).concat(camp(p[6], camp_turn(p[6].name)))
+    .concat([item("temple", p[7].x, p[7].z, 90, "temple"), item("bridge", 0, 10, 0, "road")])
+}
+
+record Valley { size: Number river: Number[][] river_width: Number places: Place[] roads: Road[] groves: Grove[] herds: Herd[] bands: Band[] rings: Ring[] things: Thing[] colours: Colour[] items: Item[] problems: Text[] }
+
+// ---------------------------------------------------------------- the checks
+
+fn far(ax: Number, az: Number, bx: Number, bz: Number) -> Number { return ((ax - bx) * (ax - bx) + (az - bz) * (az - bz)).sqrt() }
+fn off_line(x: Number, z: Number, a: Number[], b: Number[]) -> Number {
+  let dx = b[0] - a[0]
+  let dz = b[1] - a[1]
+  let t = (((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz).max(0.001)).max(0).min(1)
+  return far(x, z, a[0] + dx * t, a[1] + dz * t)
+}
+fn from_river(x: Number, z: Number) -> Number {
+  let r = river()
+  var near = 9999
+  for i in 1 until r.length() { near = near.min(off_line(x, z, r[i - 1], r[i])) }
+  return near
+}
+fn place_problems(ps: Place[]) -> Text[] {
+  var out: Text[] = []
+  for i in 0 until ps.length() {
+    let p = ps[i]
+    if p.kind != "crossing" {
+      if from_river(p.x, p.z) < p.flat + river_width() / 2 { out = out.append(p.name + " stands in the river") }
+      if p.x.abs() + p.flat > size() / 2 - 60 or p.z.abs() + p.flat > size() / 2 - 60 { out = out.append(p.name + " runs off the edge of the valley") }
+      for j in i + 1 until ps.length() {
+        let q = ps[j]
+        if q.kind != "crossing" and far(p.x, p.z, q.x, q.z) < p.flat + q.flat + 40 { out = out.append(p.name + " crowds " + q.name) }
+      }
+    }
+  }
+  return out
+}
+// A road may touch the water only beside a crossing.
+fn road_problems(rs: Road[], ps: Place[]) -> Text[] {
+  let ways = for p in ps where p.kind == "crossing" { p }
+  var out: Text[] = []
+  for r in rs {
+    for i in 1 until r.by.length() {
+      let a = r.by[i - 1]
+      let b = r.by[i]
+      let n = (far(a[0], a[1], b[0], b[1]) / 12).ceil().max(1)
+      for k in 0 until n {
+        let x = a[0] + (b[0] - a[0]) * k / n
+        let z = a[1] + (b[1] - a[1]) * k / n
+        if from_river(x, z) < river_width() / 2 {
+          var near = 9999
+          for w in ways { near = near.min(far(x, z, w.x, w.z)) }
+          if near > 22 { out = out.append("the road from " + r.from + " to " + r.to + " runs into the river") }
+        }
+      }
+    }
+  }
+  return out
+}
+fn reachable(start: Text, rs: Road[]) -> Text[] {
+  var seen: Text[] = [start]
+  var i = 0
+  while i < seen.length() {
+    for r in rs {
+      if r.from == seen[i] and not seen.contains(r.to) { seen = seen.append(r.to) }
+      if r.to == seen[i] and not seen.contains(r.from) { seen = seen.append(r.from) }
+    }
+    i = i + 1
+  }
+  return seen
+}
+fn plan_problems(ps: Place[], rs: Road[]) -> Text[] {
+  let seen = reachable("Jaladurga", rs)
+  let lost = for p in ps where p.kind != "crossing" and not seen.contains(p.name) { p.name + " cannot be reached by road" }
+  return place_problems(ps).concat(road_problems(rs, ps)).concat(lost)
+}
+
+workflow main() -> Valley {
+  step plan {
+    let out: Valley = {size: size(), river: river(), river_width: river_width(), places: places(), roads: roads(), groves: groves(), herds: herds(), bands: bands(), rings: rings(), things: things(), colours: colours(), items: items(), problems: plan_problems(places(), roads())}
+    return out
+  }
+}
+
+test "the valley has no problems" {
+  found = plan_problems(places(), roads())
+  expect found == []
+}
+test "the check catches a camp in the river and a road with no bridge" {
+  wet = places().concat([place("Wet camp", "camp", 10, 90, 30, 2)])
+  astray = roads().concat([road("Jaladurga", "Wet camp", [[170, 10], [90, -150], [-120, -150]])])
+  found = plan_problems(wet, astray)
+  expect found.contains("Wet camp stands in the river") and found.contains("the road from Jaladurga to Wet camp runs into the river")
+}
+test "cutting the roads to a camp is noticed" {
+  fewer = for r in roads() where r.to != "Gridhra camp" { r }
+  expect plan_problems(places(), fewer) == ["Gridhra camp cannot be reached by road"]
+}
+test "every building named in the plan exists" {
+  known = for t in things() { t.name }
+  missing = for i in items() where not known.contains(i.thing) { i.thing }
+  expect missing.is_empty()
+}
+// Nobody could get in or out of a ring whose gap is blocked.
+test "every gap in a ring is open" {
+  walls = for i in items() where i.thing == "palisade" or i.thing == "wall" or i.thing == "tower" { i }
+  shut = for r in rings() {
+    var n = 0
+    for g in r.gates { for w in walls where far(g[0], g[1], w.x, w.z) < 5.5 { n = n + 1 } }
+    n
+  }
+  expect shut == [0, 0, 0, 0]
+}
