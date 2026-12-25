@@ -36,6 +36,21 @@ The web build uses Godot 4.5.1 in single-threaded Compatibility mode. With the m
 
     godot --headless --path desktop --export-release Web ../play3d/index.html
 
+## The open valley
+
+Open [the valley](https://blackhole8080-darkmatter.github.io/vijaykshetra/valley/) with a keyboard and mouse. Walk, ride a horse, an elephant or a unicorn, fight with a sword or a matchlock, and press Tab to command your company from above. Free three camps, then hold the fort against one last march. It uses the same Godot 4.5.1 engine files as `play3d/`, so it adds about 2.5 MB.
+
+Kosika makes the world. The `.kos` programs in [kosika/](kosika/) describe the people's movements, the animals and trees, and the plan of the valley, and check them. To make the files again you need Node, the kosika repository beside this one (or named in `KOSIKA`) and its built engine:
+
+    cd kosika && npm ci
+    KOSIKA_NATIVE=/path/to/kosika-native node build.mjs
+
+Check the rules, then export (the byte count in `valley/index.html` must match the new pack):
+
+    godot --headless --path desktop res://valley/valley.tscn -- --self-test
+    godot --headless --path desktop --export-release "Valley Web" /tmp/valley/index.html
+    cp /tmp/valley/index.pck valley/valley.pck
+
 ## Unity development
 
 The Unity 6 starter lives in [unity/](unity/). Open that folder as a project
