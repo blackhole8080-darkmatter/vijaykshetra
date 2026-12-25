@@ -33,7 +33,7 @@ progress { width: 100%; height: 10px; accent-color: #ffcf66; }
 	else new Engine({
 		args: [], canvas: document.getElementById("canvas"), canvasResizePolicy: 2, focusCanvas: true,
 		executable: "../play3d/index", mainPack: "valley.pck", gdextensionLibs: [], experimentalVK: false,
-		fileSizes: { "../play3d/index.wasm": 38034280, "valley.pck": 2416400 },
+		fileSizes: { "../play3d/index.wasm": 38034280, "valley.pck": 2468592 },
 	}).startGame({ onProgress(now, all) { if (all > 0) { bar.max = all; bar.value = now; } } })
 		.then(() => document.getElementById("wait").remove(), fail);
 }

@@ -21,7 +21,7 @@ func go() -> void:
 	else:
 		# the long marches can be run beside the rest: --self-test rules, marches or battles
 		var which: String = "" if args[-1] == "--self-test" else args[-1]
-		for part in ["rules", "marches", "battles"]:
+		for part in ["rules", "marches", "battles", "works"]:
 			if which in ["", part]:
 				call(part)
 		print("%d passed, %d failed" % [passed, failed])
@@ -45,6 +45,7 @@ func run(seconds: float, until := Callable()) -> float:
 
 func fresh() -> void:
 	game.begin({})
+	game.next_raid = INF
 	game.ask = {move = Vector2.ZERO, run = false, cut = false, aim = false, shoot = false, jump = false}
 
 func put(who: Node3D, x: float, z: float) -> void:
@@ -184,6 +185,7 @@ func marches() -> void:
 		fresh()
 		var mine: Array = game.troops()
 		only(mine)
+		game.stage = "quiet"   # or the last host sets out, with the camps empty, and meets them on the road
 		var camp: Dictionary = game.land.place(band.camp)
 		for p in mine:
 			p.choose(true)
@@ -191,6 +193,108 @@ func marches() -> void:
 		var took := run(260.0, func(): return mine.all(func(p): return flat(p.position, Vector3(camp.x, 0, camp.z)) < 14.0))
 		var there := mine.filter(func(p): return flat(p.position, Vector3(camp.x, 0, camp.z)) < 14.0).size()
 		check("troops sent to %s arrive (%d s)" % [band.camp, took], there == mine.size(), mine.filter(func(p): return flat(p.position, Vector3(camp.x, 0, camp.z)) >= 14.0).map(func(p): return [p.position, p.goal, land_next(p)]))
+
+func works() -> void:
+	var w: Node3D = game.works
+	fresh()
+	only([])
+	game.gold = 1000.0
+	check("a farm costs what Kosika says", game.construct("farm", Vector3(60, 0, 60), Vector3(60, 0, 60), 0.0) == 1 and is_equal_approx(game.gold, 955.0), game.gold)
+	check("a farm feeds five more", w.room() == 19, w.room())
+	var before: float = game.gold
+	run(10.0)
+	check("a farm earns", game.gold - before > 8.0, game.gold - before)
+	for bad in [["in the river", 14, 90], ["on another building", 62, 62], ["in the wild", 60, -200], ["on a hut", 200, -24], ["in a fort gate", 113, 10]]:
+		check("nothing can be built %s" % bad[0], w.refuse("lookout", bad[1], bad[2], 0.0) != "")
+	check("a drag makes a line of wall", game.construct("palisade", Vector3(60, 0, 80), Vector3(107, 0, 80), 0.0) == 5, w.count("palisade"))
+
+	# a square of wall with one gate: ours go in by the gate, raiders have to break in
+	for who in ["guard", "raider"]:
+		fresh()
+		only([])
+		game.gold = 1000.0
+		put(game.hero, 184, -200)
+		_square(80, 80)
+		var s: Node3D = game.enlist(who, 0 if who == "guard" else 1, Vector3(80, 0, 112))
+		s.goal = Vector3(80, 0, 80)
+		var full: int = w.all.size()
+		var t := run(90.0, func(): return flat(s.position, s.goal) < 2.0)
+		if who == "guard":
+			check("a guard walks round to the gate (%d s)" % t, t < 40.0 and w.all.size() == full, s.position)
+		else:
+			check("a raider breaks the wall and gets in (%d s)" % t, t < 89.0 and w.all.size() == full - 1, [s.position, w.all.size(), full])
+
+	fresh()
+	only([])
+	game.gold = 1000.0
+	put(game.hero, 184, -200)
+	game.construct("lookout", Vector3(80, 0, 80), Vector3(80, 0, 80), 0.0)
+	var raider: Node3D = game.enlist("raider", 1, Vector3(80, 0, 105))
+	run(20.0, func(): return raider.fallen)
+	check("a watchtower shoots a raider down", raider.fallen, raider.health)
+
+	for band in game.land.plan.bands:
+		fresh()
+		only([])
+		game.gold = 1000.0
+		put(game.hero, 184, -200)
+		game.freed.assign(game.land.plan.bands.filter(func(b): return b.camp != band.camp).map(func(b): return b.camp))
+		game.construct("farm", Vector3(60, 0, 60), Vector3(60, 0, 60), 0.0)
+		game.stage = "raid only"
+		game.raid()
+		var t := run(200.0, func(): return w.all.is_empty())
+		check("a raid from %s finds the farm and ruins it (%d s)" % [band.camp, t], w.all.is_empty(), game.people.filter(func(p): return p.raids).map(func(p): return p.position))
+
+	fresh()
+	game.gold = 1000.0
+	game.construct("barracks", Vector3(80, 0, 80), Vector3(80, 0, 80), 0.4)
+	var kept: Array = w.all.map(func(b): return [b.kind, b.x, b.z, b.turn, 200.0])
+	game.begin({works = kept, freed = []})
+	check("buildings come back with a saved game", w.count("barracks") == 1 and w.all[0].health == 200.0, w.all.size())
+	put(game.hero, 80, 95)
+	check("the barracks raises troops", game.muster() != Vector3.INF)
+	fresh()
+	only([])
+	game.gold = 1000.0
+	put(game.hero, 184, -200)
+	game.command(true)
+	game.eye = Vector3(80, 0, 84)
+	game.eye_high = 60.0
+	run(2.0)
+	game.look(5.0)
+	game._key(KEY_1)
+	for step in [[true, Vector2(-160, -40)], [false, Vector2(160, -40)]]:
+		var e := InputEventMouseButton.new()
+		e.button_index = MOUSE_BUTTON_LEFT
+		e.pressed = step[0]
+		e.position = game.get_viewport().get_visible_rect().size / 2 + step[1]
+		game._click(e)
+	check("dragging the mouse over the ground builds a wall", w.count("palisade") >= 3, w.count("palisade"))
+	game.command(false)
+
+	# the dearest moment: a whole ring of walls, a big raid, and everybody asking the way
+	fresh()
+	game.gold = 9000.0
+	w.ways.clear()
+	var began := Time.get_ticks_usec()
+	_square(80, 80)
+	print("the first walls take %.0f ms" % ((Time.get_ticks_usec() - began) / 1000.0))
+	game.construct("farm", Vector3(80, 0, 80), Vector3(80, 0, 80), 0.0)
+	game.freed.assign(["Vyaghra camp", "Naga camp"])
+	game.raid()
+	game.raid()
+	began = Time.get_ticks_usec()
+	run(20.0)
+	print("a raid on a walled farm takes %.2f ms a tick with %d people" % [(Time.get_ticks_usec() - began) / 1000.0 / (20.0 / STEP), game.people.size()])
+	fresh()
+	check("a new game starts with none", w.all.is_empty() and w.room() == 14)
+
+func _square(x: float, z: float) -> void:
+	for q in [[-14, -14, 14, -14], [14, -14, 14, 14], [-14, 14, 14, 14]]:
+		game.construct("palisade", Vector3(x + q[0], 0, z + q[1]), Vector3(x + q[2], 0, z + q[3]), 0.0)
+	game.construct("palisade", Vector3(x - 14, 0, z - 14), Vector3(x - 14, 0, z - 4.7), 0.0)
+	game.construct("stake_gate", Vector3(x - 14, 0, z), Vector3(x - 14, 0, z), PI / 2)
+	game.construct("palisade", Vector3(x - 14, 0, z + 4.7), Vector3(x - 14, 0, z + 14), 0.0)
 
 func battles() -> void:
 	# the first company can win every camp when it is led there, and none is a walk-over
@@ -272,6 +376,26 @@ func shots(to: String) -> void:
 		game.yaw += 0.9 if kind != "elephant" else 2.4
 		await shot(to, "04-" + kind)
 	fresh()
+	game.gold = 2000.0
+	_square(80, 80)
+	game.construct("farm", Vector3(80, 0, 86), Vector3(80, 0, 86), 0.0)
+	game.construct("lookout", Vector3(88, 0, 72), Vector3(88, 0, 72), 0.0)
+	game.construct("barracks", Vector3(76, 0, 73), Vector3(76, 0, 73), 0.0)
+	view(47, 90, atan2(33, -12), 0.16, 1.5)
+	run(0.6)
+	await shot(to, "10-works")
+	for i in 6:
+		var r: Node3D = game.enlist("raider", 1, Vector3(78 + i * 2.4, 0, 100 + i % 2 * 2))
+		r.raids = true
+	view(60, 116, atan2(24, -21), 0.12, 0.8)
+	run(5.0)
+	await shot(to, "12-raid")
+	game.command(true)
+	game.eye = Vector3(80, 0, 84)
+	game.eye_high = 34.0
+	game.building = "palisade"
+	await shot(to, "11-build")
+	game.command(false)
 	view(-381, -262, PI - 0.4)
 	for p in game.troops():
 		put(p, -381 + randf_range(-5, 5), -266 + randf_range(-3, 3))

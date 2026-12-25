@@ -8,17 +8,25 @@ const Land := preload("res://valley/land.gd")
 const Soldier := preload("res://valley/soldier.gd")
 const Mount := preload("res://valley/mount.gd")
 const Hud := preload("res://valley/hud.gd")
+const Works := preload("res://valley/works.gd")
 const Sounds := preload("res://valley/noise.gd")
 
 const RAIDERS := 1
 const HOST := 22
-const MOST_TROOPS := 36
+const MOST_TROOPS := 40
+const FIRST_RAID := 260.0
+const RAID_EVERY := 190.0
 const PRICE := {guard = 40, gunner = 60}
 const SAVE := "user://valley.json"
 
 var land: Node3D
 var hud: Control
 var noise: Node
+var works: Node3D
+var next_raid := FIRST_RAID
+var building := ""          # what the pointer is about to put up
+var build_turn := 0.0
+var build_from := Vector3.INF
 var hero: Node3D
 var people: Array[Node3D] = []
 var mounts: Array[Node3D] = []
@@ -60,6 +68,9 @@ func _ready() -> void:
 	land = Land.new()
 	add_child(land)
 	land.build()
+	works = Works.new()
+	add_child(works)
+	works.setup(self)
 	noise = Sounds.new()
 	add_child(noise)
 	add_child(camera)
@@ -125,6 +136,12 @@ func begin(saved: Dictionary) -> void:
 	mounts.clear()
 	freed.clear()
 	freed.assign(saved.get("freed", []))
+	works.clear_all()
+	building = ""
+	next_raid = FIRST_RAID
+	for b in saved.get("works", []):
+		if works.refuse(b[0], b[1], b[2], b[3]) == "":
+			works.put_up(b[0], b[1], b[2], b[3], b[4])
 	gold = saved.get("gold", 100.0)
 	stage = "camps"
 	over = ""
@@ -206,14 +223,16 @@ func save_game() -> void:
 	var own := troops()
 	var file := FileAccess.open(SAVE, FileAccess.WRITE)
 	if file:
-		file.store_string(JSON.stringify({freed = freed, gold = gold, guards = own.filter(func(p): return p.kind == "guard").size(), gunners = own.filter(func(p): return p.kind == "gunner").size()}))
+		file.store_string(JSON.stringify({works = works.all.map(func(b): return [b.kind, b.x, b.z, b.turn, b.health]), freed = freed, gold = gold, guards = own.filter(func(p): return p.kind == "guard").size(), gunners = own.filter(func(p): return p.kind == "gunner").size()}))
 
 func load_game() -> Dictionary:
 	if OS.get_cmdline_user_args().size() > 0 or not FileAccess.file_exists(SAVE):
 		return {}
 	var found: Variant = JSON.parse_string(FileAccess.get_file_as_string(SAVE))
 	if found is Dictionary and found.get("freed") is Array and found.freed.all(func(n): return n is String and not land.place(n).is_empty()):
-		return {freed = found.freed, gold = clampf(float(found.get("gold", 100)), 0, 99999), guards = clampi(int(found.get("guards", 6)), 2, 24), gunners = clampi(int(found.get("gunners", 3)), 1, 12)}
+		var built: Array = found.get("works", []) if found.get("works") is Array else []
+		built = built.filter(func(b): return b is Array and b.size() == 5 and b[0] is String and works.kinds.has(b[0]) and b.slice(1).all(func(n): return n is float)).slice(0, Works.MOST)
+		return {works = built, freed = found.freed, gold = clampf(float(found.get("gold", 100)), 0, 99999), guards = clampi(int(found.get("guards", 6)), 2, 30), gunners = clampi(int(found.get("gunners", 3)), 1, 20)}
 	return {}
 
 func start() -> void:
@@ -255,10 +274,25 @@ func loose() -> bool:
 func _click(event: InputEventMouseButton) -> void:
 	if event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
 		var by := 0.88 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0 / 0.88
-		if commanding:
+		if commanding and building != "":
+			build_turn += PI / 12 * (1 if by < 1.0 else -1)
+		elif commanding:
 			eye_high = clampf(eye_high * by, 18.0, 130.0)
 		else:
 			zoom = clampf(zoom * by, 0.6, 2.2)
+	elif commanding and building != "":
+		if event.button_index == MOUSE_BUTTON_LEFT:
+			var at := ground_under(event.position)
+			if event.pressed:
+				build_from = at
+			elif build_from != Vector3.INF:
+				if at != Vector3.INF:
+					construct(building, build_from, at, build_turn)
+				build_from = Vector3.INF
+				if not event.shift_pressed and building != "palisade":
+					building = ""
+		elif event.button_index == MOUSE_BUTTON_RIGHT and event.pressed:
+			building = ""
 	elif commanding:
 		if event.button_index == MOUSE_BUTTON_LEFT:
 			if event.pressed:
@@ -279,10 +313,17 @@ func _click(event: InputEventMouseButton) -> void:
 			ask.cut = true
 
 func _key(key: int) -> void:
+	if commanding and key >= KEY_1 and key <= KEY_5:
+		choose_building(works.kinds.keys()[key - KEY_1])
+		return
+	if commanding and key == KEY_X:
+		pull_down(ground_under(get_viewport().get_mouse_position()))
+		return
 	match key:
 		KEY_TAB: command(not commanding)
 		KEY_ESCAPE:
 			if hud.map_open: hud.map_open = false
+			elif building != "": building = ""
 			elif commanding: command(false)
 			else: Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		KEY_M: hud.map_open = not hud.map_open
@@ -339,6 +380,7 @@ func near_mount() -> Node3D:
 func command(on: bool) -> void:
 	commanding = on
 	drag_from = Vector2.INF
+	building = ""
 	Engine.time_scale = 0.5 if on else 1.0
 	if on:
 		eye = hero.position
@@ -410,24 +452,71 @@ func order(to: Vector3) -> void:
 		p.goal = land.clear(p.goal, p.goal, 0.8)
 	puff(to + Vector3.UP * 0.3, Color("#ffd35a"), 0.9, 0.5)
 
+func choose_building(kind: String) -> void:
+	building = "" if building == kind else kind
+	build_from = Vector3.INF
+	drag_from = Vector2.INF
+
+## Put up a building, or a line of wall. Returns how many went up.
+func construct(kind: String, from: Vector3, to: Vector3, turn: float) -> int:
+	var price: int = int(works.kinds[kind].price)
+	var made := 0
+	var why := ""
+	for spot in works.line(kind, from, to, turn):
+		why = works.refuse(kind, spot[0], spot[1], spot[2])
+		if why == "" and gold < price:
+			why = "Not enough gold: %d needed." % price
+		if why == "" and people.any(func(p): return p.team == RAIDERS and not p.fallen and Vector2(p.position.x - spot[0], p.position.z - spot[1]).length() < 14.0):
+			why = "Raiders are too near."
+		if why != "":
+			continue
+		var b: Dictionary = works.put_up(kind, spot[0], spot[1], spot[2])
+		gold -= price
+		made += 1
+		for p in people + mounts:
+			p.position = land.clear(p.position, p.position, 0.45) if works.gap(b, p.position) < 0.5 and not b.boxes.is_empty() else p.position
+		for i in 4:
+			puff(b.node.position + Basis(Vector3.UP, b.turn) * Vector3(randf_range(-b.hx, b.hx), 0.4, randf_range(-b.hz, b.hz)), Color(0.85, 0.7, 0.55, 0.6), 0.9, 0.6)
+	if made > 0:
+		noise.play("thud", 0.6)
+		next_raid = minf(next_raid, 150.0)
+		save_game()
+	elif why != "":
+		hud.tell(why)
+	return made
+
+func pull_down(at: Vector3) -> void:
+	if at == Vector3.INF:
+		return
+	var b: Dictionary = works.at_point(at)
+	if not b.is_empty():
+		var back: int = works.pull_down(b)
+		gold += back
+		hud.tell("Taken down. %d gold back." % back)
+		save_game()
+
 func recruit(kind: String) -> bool:
 	var at := muster()
 	if at == Vector3.INF:
 		hud.tell("Raise troops at the fort, a village or a freed camp.")
-	elif troops().size() >= MOST_TROOPS:
-		hud.tell("The company is full.")
+	elif troops().size() + 2 > works.room():
+		hud.tell("There is food for only %d. Build a farm to feed more." % works.room())
 	elif gold < PRICE[kind]:
 		hud.tell("Not enough gold: %d needed." % PRICE[kind])
 	else:
 		gold -= PRICE[kind]
 		for i in 2:
-			join(kind, at + Vector3(randf_range(-3, 3), 0, randf_range(-3, 3)))
+			join(kind, land.clear(at, at + Vector3(randf_range(-3, 3), 0, randf_range(-3, 3)), 0.5))
 		noise.play("ready", 0.5)
 		return true
 	return false
 
 ## Where new troops gather: beside the hero, if somebody friendly lives there.
 func muster() -> Vector3:
+	var from := eye if commanding else hero.position
+	for b in works.all:
+		if b.kind == "barracks" and Vector2(b.x - from.x, b.z - from.z).length() < 45.0:
+			return Vector3(b.x, 0, b.z) + Basis(Vector3.UP, b.turn) * Vector3(0, 0, 7.0)
 	for p in land.plan.places:
 		if p.kind in ["fort", "village"] or p.name in freed:
 			if Vector2(p.x - hero.position.x, p.z - hero.position.z).length() < p.flat + 16:
@@ -453,7 +542,7 @@ func _physics_process(delta: float) -> void:
 func tick(delta: float) -> void:
 	time += delta
 	if over == "":
-		gold += delta * (0.5 + 0.7 * freed.size())
+		gold += delta * (0.5 + 0.7 * freed.size() + works.earns())
 	_hero(delta)
 	for m in mounts:
 		if not m.rider and m.position.distance_squared_to(hero.position) < 14400.0:
@@ -465,6 +554,7 @@ func tick(delta: float) -> void:
 		elif not p.is_player:
 			_soldier(p, alive, delta)
 	people = people.filter(func(p): return not p.is_queued_for_deletion())
+	works.tick(delta)
 	_story(delta)
 	for q in ["cut", "shoot", "jump"]:
 		ask[q] = false
@@ -672,12 +762,17 @@ func _soldier(s: Node3D, alive: Array[Node3D], delta: float) -> void:
 				s.foe = null
 	if not s.awake:
 		return
+	s.step_age += delta
+	if not works.all.is_empty():
+		s.smash = {} if s.smash.is_empty() or s.smash.health <= 0.0 else s.smash
 	var want := Vector3.ZERO
 	s.aiming = false
 	if s.foe and not s.foe.fallen:
 		want = _fight(s)
 	else:
 		s.foe = null
+		if s.raids:
+			_choose_ruin(s)
 		var to: Vector3 = s.goal
 		var enough := 0.7
 		if s.following:
@@ -689,19 +784,29 @@ func _soldier(s: Node3D, alive: Array[Node3D], delta: float) -> void:
 			if Vector2(to.x - s.position.x, to.z - s.position.z).length() < enough:
 				s.route.pop_front()
 		var d := Vector2(to.x - s.position.x, to.z - s.position.z).length()
-		if d > enough:
-			var next: Vector3 = land.toward(s.position, to)
+		if not s.aim.is_empty() and works.gap(s.aim, s.position) < (12.0 if s.gunner else 1.5):
+			_break(s, s.aim)
+		elif d > enough:
+			var next := _next(s, to)
 			want = Vector3(next.x - s.position.x, 0, next.z - s.position.z).normalized() * s.pace * (1.0 if d > 4.0 or not s.following else 0.45)
 			if s.following and d > 9.0:
 				want *= 1.0 + minf(1.1, d * 0.02)
 			if s.team == RAIDERS and s.post != "":
 				want *= 0.45
+	if not s.smash.is_empty() and works.gap(s.smash, s.position) < (10.0 if s.gunner else 1.3) and want != Vector3.ZERO:
+		_break(s, s.smash)
+		want = Vector3.ZERO
 	_step(s, want, alive, delta)
 	if not s.landed and s.busy < s.CUT_LASTS - s.CUT_LANDS:
 		s.landed = true
 		if s.foe and not s.foe.fallen and s.position.distance_to(s.foe.position) < 3.1 * s.scale.y + (1.6 if s.foe.mount else 0.0):
 			hurt(s.foe, s, s.strength * randf_range(0.8, 1.2))
 			noise.play("clash", 0.4, s.position.distance_to(camera.global_position))
+		elif s.team == RAIDERS:
+			var b: Dictionary = s.smash if not s.smash.is_empty() else s.aim
+			if not b.is_empty() and works.gap(b, s.position) < 2.0:
+				works.damage(b, s.strength)
+				noise.play("thud", 0.5, s.position.distance_to(camera.global_position))
 	s.show_motion(delta)
 
 func _fight(s: Node3D) -> Vector3:
@@ -732,8 +837,45 @@ func _fight(s: Node3D) -> Vector3:
 		return Vector3.ZERO
 	if s.busy > 0.0:
 		return Vector3.ZERO
-	var next: Vector3 = land.toward(s.position, foe.position)
+	var next := _next(s, foe.position)
 	return Vector3(next.x - s.position.x, 0, next.z - s.position.z).normalized() * s.pace
+
+## The next step toward a place. Asked again a few times a second, or when the place has moved.
+func _next(s: Node3D, to: Vector3) -> Vector3:
+	if works.all.is_empty():
+		s.smash = {}
+		return land.toward(s.position, to)
+	if s.step_age > 0.4 or s.step_for.distance_squared_to(to) > 9.0 or Vector2(s.step_to.x - s.position.x, s.step_to.z - s.position.z).length_squared() < 0.8:
+		var found: Dictionary = works.step(s.position, to, s.team)
+		s.step_to = found.to
+		s.smash = found.smash
+		s.step_for = to
+		s.step_age = randf() * 0.1
+	return s.step_to
+
+## Strike, or shoot, at something built.
+func _break(s: Node3D, b: Dictionary) -> void:
+	s.facing = lerp_angle(s.facing, atan2(b.x - s.position.x, b.z - s.position.z), 0.3)
+	if s.gunner:
+		s.aiming = true
+		s.pitch = 0.0
+		if s.reload <= 0.0 and s.busy <= 0.0:
+			s.shoot()
+			s.reload = 3.4
+			_shot_seen(s.muzzle(), Vector3(b.x, b.y + 1.2, b.z), 0.7)
+			works.damage(b, s.strength)
+	elif s.busy <= -0.4:
+		s.cut()
+
+## A raider goes for the nearest thing the player has built, and for the fort when nothing is left.
+func _choose_ruin(s: Node3D) -> void:
+	if not s.aim.is_empty() and s.aim.health > 0.0:
+		return
+	s.aim = works.nearest(s.position, 2000.0)
+	if s.aim.is_empty():
+		s.goal = Vector3(176, 0, 18) + Vector3(s.get_instance_id() % 5, 0, s.get_instance_id() % 3) * 1.6
+	else:
+		s.goal = Vector3(s.aim.x, 0, s.aim.z)
 
 ## A follower's place: loose ranks behind the hero.
 func _beside_hero(s: Node3D) -> Vector3:
@@ -763,7 +905,7 @@ func _step(s: Node3D, want: Vector3, alive: Array[Node3D], delta: float) -> void
 	if on.length_squared() < 0.002:
 		return
 	var before: Vector3 = s.position
-	s.position = land.clear(before, before + on * delta, 0.36)
+	s.position = land.clear(before, before + on * delta, 0.36, s.team == RAIDERS)
 	if want.length() > 1.0:
 		s.facing = lerp_angle(s.facing, atan2(want.x, want.z), 1.0 - exp(-9.0 * delta))
 		var made := Vector2(s.position.x - before.x, s.position.z - before.z).length()
@@ -784,18 +926,42 @@ func _story(delta: float) -> void:
 					continue
 				if not people.any(func(p): return p.post == band.camp and not p.fallen):
 					_free(band.camp)
+			if stage == "camps":
+				next_raid -= delta
+				if next_raid <= 0.0:
+					next_raid = RAID_EVERY
+					raid()
+				_keep(delta)
 		"warning":
 			clock -= delta
 			if clock <= 0.0:
 				_march()
 		"host":
 			var left := people.filter(func(p): return p.team == RAIDERS and not p.fallen)
-			var at_keep := left.filter(func(p): return (not p.foe or p.foe.position.distance_to(p.position) > 12.0) and Vector2(p.position.x - 184, p.position.z - 4).length() < 22.0).size()
-			keep_health -= at_keep * 0.11 * delta
-			if keep_health <= 0.0:
-				_end("lost")
-			elif left.is_empty():
+			_keep(delta)
+			if over == "" and left.is_empty():
 				_end("won")
+
+## Raiders left alone beside the keep pull it apart; left in peace it is mended.
+func _keep(delta: float) -> void:
+	var there := people.filter(func(p): return p.team == RAIDERS and not p.fallen and p.post == "" and (not p.foe or p.foe.position.distance_to(p.position) > 12.0) and Vector2(p.position.x - 184, p.position.z - 4).length() < 22.0).size()
+	keep_health = clampf(keep_health + (0.25 if there == 0 and stage == "camps" else -there * 0.11) * delta, 0.0, 100.0)
+	if keep_health <= 0.0:
+		_end("lost")
+
+## A band sets out from a camp that is still held.
+func raid() -> void:
+	var held: Array = land.plan.bands.filter(func(b): return not b.camp in freed)
+	if held.is_empty() or people.filter(func(p): return p.raids and not p.fallen).size() > 8:
+		return
+	var from: Dictionary = held.pick_random()
+	var ring: Dictionary = land.plan.rings.filter(func(r): return r.name == from.camp)[0]
+	var out := Vector3(ring.gates[0][0] - ring.x, 0, ring.gates[0][1] - ring.z).normalized()
+	for i in 4 + 2 * freed.size():
+		var s := enlist("raider_gunner" if i % 4 == 3 else "raider", RAIDERS, Vector3(ring.gates[0][0], 0, ring.gates[0][1]) + out * (5.0 + i * 1.6) + Vector3(-out.z, 0, out.x) * (i % 2 * 2 - 1))
+		s.raids = true
+	noise.play("horn", 0.6)
+	hud.tell("A raid has left %s!" % from.camp, 6.0)
 
 func _free(camp: String) -> void:
 	freed.append(camp)
@@ -828,6 +994,7 @@ func _march() -> void:
 		s.home = s.goal
 
 func _end(how: String) -> void:
+	building = ""
 	over = how
 	stage = how
 	Engine.time_scale = 1.0
@@ -909,6 +1076,11 @@ func _process(delta: float) -> void:
 		eye_turn += (float(Input.is_physical_key_pressed(KEY_Q)) - float(Input.is_physical_key_pressed(KEY_E))) * delta * 2.4
 		eye += (Vector3(sin(eye_turn), 0, cos(eye_turn)) * move.y + Vector3(-cos(eye_turn), 0, sin(eye_turn)) * move.x) * eye_high * delta * 2.2
 		eye = eye.clamp(Vector3(-560, -10, -560), Vector3(560, 100, 560))
+	if building != "" and commanding:
+		var at := ground_under(get_viewport().get_mouse_position())
+		works.show_ghosts(building, [] if at == Vector3.INF else works.line(building, build_from if build_from != Vector3.INF else at, at, build_turn))
+	elif not works.ghosts.is_empty() and works.ghosts[0].visible:
+		works.show_ghosts("", [])
 	look(delta)
 	hud.queue_redraw()
 	if started and not testing and quality > 0 and time > 4.0:

@@ -106,7 +106,7 @@ export function writeLand(plan, out) {
     for (const q of shapes[i.thing].solids) solids.push([i.x + q.x * c + q.z * s, i.z - q.x * s + q.z * c, q.hx, q.hz, i.turn, y + top[i.thing]].map(v => +v.toFixed(2)));
     return { ...i, x: +i.x.toFixed(2), y: +y.toFixed(2), z: +i.z.toFixed(2) };
   });
-  const world = { size: plan.size, step: L.step, side: L.N, river: curve(plan.river, 14), river_width: plan.river_width, deck: L.deck, places: plan.places.map(p => ({ ...p, y: +L.at(p.x, p.z).toFixed(2) })), roads: L.roads.map(r => r.path.map(p => p.map(v => +v.toFixed(1)))), herds: plan.herds, bands: plan.bands, rings: plan.rings, items, trees: L.trees, solids };
+  const world = { size: plan.size, step: L.step, side: L.N, river: curve(plan.river, 14), river_width: plan.river_width, deck: L.deck, places: plan.places.map(p => ({ ...p, y: +L.at(p.x, p.z).toFixed(2) })), roads: L.roads.map(r => r.path.map(p => p.map(v => +v.toFixed(1)))), herds: plan.herds, bands: plan.bands, rings: plan.rings, builds: plan.builds.map(b => ({ ...b, top: +top[b.thing].toFixed(2), solids: shapes[b.thing].solids })), items, trees: L.trees, solids };
   writeFileSync(join(out, 'world.json'), JSON.stringify(world));
   return { heights: [Math.min(...L.H), Math.max(...L.H)], solids: solids.length, trees: Object.fromEntries(Object.entries(L.trees).map(([k, v]) => [k, v.length])) };
 }

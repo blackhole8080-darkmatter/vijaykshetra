@@ -29,15 +29,28 @@ func build() -> void:
 		heights[i] = raw.decode_u16(i * 2) / 400.0 - 10.0
 	for s in plan.solids:
 		var box := {at = Vector2(s[0], s[1]), half = Vector2(s[2], s[3]), turn = deg_to_rad(s[4]), top = s[5]}
-		var reach: float = box.half.length() + 1.5
-		for cx in range(floori((s[0] - reach) / 8.0), floori((s[0] + reach) / 8.0) + 1):
-			for cz in range(floori((s[1] - reach) / 8.0), floori((s[1] + reach) / 8.0) + 1):
-				solids.get_or_add(Vector2i(cx, cz), []).append(box)
+		add_solid(box)
 	_ground()
 	_water()
 	_trees()
 	_buildings()
 	_grass()
+
+func _cells(box: Dictionary) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	var reach: float = box.half.length() + 1.5
+	for cx in range(floori((box.at.x - reach) / 8.0), floori((box.at.x + reach) / 8.0) + 1):
+		for cz in range(floori((box.at.y - reach) / 8.0), floori((box.at.y + reach) / 8.0) + 1):
+			out.append(Vector2i(cx, cz))
+	return out
+
+func add_solid(box: Dictionary) -> void:
+	for c in _cells(box):
+		solids.get_or_add(c, []).append(box)
+
+func remove_solid(box: Dictionary) -> void:
+	for c in _cells(box):
+		solids[c].erase(box)
 
 # ---------------------------------------------------------------- asking about the land
 
@@ -61,9 +74,11 @@ func slope(x: float, z: float) -> float:
 	return Vector2(height(x + 1.5, z) - height(x - 1.5, z), height(x, z + 1.5) - height(x, z - 1.5)).length() / 3.0
 
 ## A walker of this radius, moved out of walls, trunks, deep water and off the edge of the map.
-func clear(from: Vector3, to: Vector3, radius: float) -> Vector3:
+func clear(from: Vector3, to: Vector3, radius: float, raider := false) -> Vector3:
 	var p := Vector2(clampf(to.x, -half + 60, half - 60), clampf(to.z, -half + 60, half - 60))
 	for box in solids.get(Vector2i(floori(p.x / 8.0), floori(p.y / 8.0)), []):
+		if box.has("door") and not raider:
+			continue
 		var d: Vector2 = p - box.at
 		var c := cos(box.turn)
 		var s := sin(box.turn)

@@ -10,13 +10,14 @@ var said := ""
 var said_until := 0
 var raise_guard := Rect2()
 var raise_gunner := Rect2()
+var build_boxes := {}
 
 const INK := Color("#1d1020")
 const PALE := Color("#fbeed6")
 const GOLD := Color("#ffcf66")
 const RED := Color("#d8432f")
 const VIOLET := Color("#b48be8")
-const KEYS := [["W A S D", "walk"], ["Shift", "run"], ["Mouse", "look"], ["Left click", "sword, or fire"], ["Right hold", "aim the gun"], ["1  2", "sword, gun"], ["E", "mount, get down"], ["Space", "jump"], ["F", "troops: follow, hold"], ["Tab", "command from above"], ["R  T", "raise swords, guns"], ["M", "map"], ["O", "lighter picture"], ["H", "this list"]]
+const KEYS := [["W A S D", "walk"], ["Shift", "run"], ["Mouse", "look"], ["Left click", "sword, or fire"], ["Right hold", "aim the gun"], ["1  2", "sword, gun"], ["E", "mount, get down"], ["Space", "jump"], ["F", "troops: follow, hold"], ["Tab", "command and build"], ["R  T", "raise swords, guns"], ["M", "map"], ["O", "lighter picture"], ["H", "this list"]]
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -28,6 +29,11 @@ func tell(what: String, seconds := 4.0) -> void:
 
 func _gui_input(event: InputEvent) -> void:
 	if game.commanding and event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		for kind in build_boxes:
+			if build_boxes[kind].has_point(event.position):
+				game.choose_building(kind)
+				accept_event()
+				return
 		for b in [[raise_guard, "guard"], [raise_gunner, "gunner"]]:
 			if b[0].has_point(event.position):
 				game.recruit(b[1])
@@ -57,8 +63,7 @@ func _draw() -> void:
 		sting = maxf(0.0, sting - get_process_delta_time() * 2.2)
 		for i in 5:
 			draw_rect(Rect2(Vector2.ONE * i * 9, size - Vector2.ONE * i * 18), Color(RED, sting * 0.24), false, 10.0)
-	if not game.commanding:
-		_nameplates()
+	_nameplates()
 	_compass()
 	_state()
 	_small_map()
@@ -109,13 +114,19 @@ func _help(at: Vector2, columns := 1) -> void:
 func _state() -> void:
 	var h: Node3D = game.hero
 	bar(Rect2(28, size.y - 44, 260, 16), h.health / h.full, RED if h.health < h.full * 0.35 else Color("#7fb04a"))
-	words(Vector2(28, size.y - 56), "Gold %d      Troops %d" % [int(game.gold), game.troops().size()], 19, GOLD)
+	words(Vector2(28, size.y - 56), "Gold %d      Troops %d, food for %d" % [int(game.gold), game.troops().size(), game.works.room()], 19, GOLD)
 	if h.mount:
 		words(Vector2(300, size.y - 30), h.mount.kind.capitalize(), 18)
 	var y := 78.0
 	var aim := "Free the three camps   %d of 3" % game.freed.size()
 	if game.stage == "warning":
 		aim = "Back to the fort! The host marches in %d" % ceili(game.clock)
+	elif game.stage == "camps":
+		var out: int = game.people.filter(func(p): return p.raids and not p.fallen).size()
+		if out > 0:
+			aim += "      Raiders on the march: %d" % out
+		if game.keep_health < 99.0:
+			bar(Rect2(size.x / 2 - 130, 92, 260, 9), game.keep_health / 100.0, GOLD)
 	elif game.stage == "host":
 		var left: int = game.people.filter(func(p): return p.team == 1 and not p.fallen).size()
 		aim = "Hold Jaladurga   %d raiders left" % left
@@ -152,6 +163,11 @@ func _compass() -> void:
 				words(p + Vector2(0, 116 if game.stage == "host" else 72), "%s, %d m" % [m[0].name, int(d.length())], 15, m[1], true)
 
 func _nameplates() -> void:
+	for b in game.works.all:
+		if b.health < b.full:
+			var top: Vector3 = b.node.position + Vector3.UP * 3.6
+			if top.distance_to(game.camera.global_position) < 90.0 and not game.camera.is_position_behind(top):
+				bar(Rect2(game.camera.unproject_position(top) - Vector2(34, 0), Vector2(68, 5)), b.health / b.full, GOLD)
 	for p in game.people:
 		if p.fallen or p.is_player or p.health >= p.full:
 			continue
@@ -173,15 +189,28 @@ func _command() -> void:
 		var r := Rect2(game.drag_from, Vector2.ZERO).expand(game.drag_to)
 		draw_rect(r, Color(GOLD, 0.14))
 		draw_rect(r, GOLD, false, 2)
-	raise_guard = Rect2(28, size.y - 150, 190, 44)
-	raise_gunner = Rect2(228, size.y - 150, 190, 44)
+	raise_guard = Rect2(28, size.y - 150, 170, 46)
+	raise_gunner = Rect2(204, size.y - 150, 170, 46)
+	var x := 400.0
+	for kind in game.works.kinds:
+		var k: Dictionary = game.works.kinds[kind]
+		var box := Rect2(x, size.y - 150, 126, 46)
+		build_boxes[kind] = box
+		x += 132.0
+		var on: bool = game.building == kind
+		draw_rect(box, Color(GOLD.darkened(0.55), 0.95) if on else Color(INK, 0.8))
+		draw_rect(box, GOLD if game.gold >= k.price else Color(PALE, 0.35), false, 3 if on else 1.5)
+		words(box.position + Vector2(63, 19), "%d  %s" % [game.works.kinds.keys().find(kind) + 1, k.label], 15, PALE, true)
+		words(box.position + Vector2(63, 38), "%d gold" % k.price, 14, GOLD if game.gold >= k.price else RED.lightened(0.3), true)
 	for b in [[raise_guard, "2 swords   40 gold"], [raise_gunner, "2 guns   60 gold"]]:
 		draw_rect(b[0], Color(INK, 0.8))
 		draw_rect(b[0], GOLD, false, 2)
 		words(b[0].get_center() + Vector2(0, 7), b[1], 18, PALE, true)
-	words(Vector2(size.x / 2, 134), "Drag to choose troops.  Right click sends them.  WASD moves, Q E turns, wheel zooms.  Tab goes back.", 17, PALE, true)
+	words(Vector2(size.x / 2, 134), "Click to build, drag for a line of wall.  Wheel turns it.  Right click stops.  X takes a building down." if game.building != "" else "Drag to choose troops.  Right click sends them.  1 to 5 build.  WASD moves, Q E turns, wheel zooms.  Tab goes back.", 17, PALE, true)
 
 func _dots(at: Callable, big: float) -> void:
+	for b in game.works.all:
+		draw_circle(at.call(Vector3(b.x, 0, b.z)), 2.0 * big, GOLD.darkened(0.2))
 	for m in game.mounts:
 		draw_circle(at.call(m.position), 2.2 * big, Color("#ffffff") if m.kind == "unicorn" else Color("#8a5a34"))
 	for p in game.people:

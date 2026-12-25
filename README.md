@@ -38,7 +38,7 @@ The web build uses Godot 4.5.1 in single-threaded Compatibility mode. With the m
 
 ## The open valley
 
-Open [the valley](https://blackhole8080-darkmatter.github.io/vijaykshetra/valley/) with a keyboard and mouse. Walk, ride a horse, an elephant or a unicorn, fight with a sword or a matchlock, and press Tab to command your company from above. Free three camps, then hold the fort against one last march. It uses the same Godot 4.5.1 engine files as `play3d/`, so it adds about 2.5 MB.
+Open [the valley](https://blackhole8080-darkmatter.github.io/vijaykshetra/valley/) with a keyboard and mouse. Walk, ride a horse, an elephant or a unicorn, fight with a sword or a matchlock, and press Tab to command your company from above. Free three camps, then hold the fort against one last march. From the command view you can also build walls, gates, watchtowers, farms and barracks (keys 1 to 5); raiders come for them, and break walls that shut them out. It uses the same Godot 4.5.1 engine files as `play3d/`, so it adds about 2.5 MB.
 
 Kosika makes the world. The `.kos` programs in [kosika/](kosika/) describe the people's movements, the animals and trees, and the plan of the valley, and check them. To make the files again you need Node, the kosika repository beside this one (or named in `KOSIKA`) and its built engine:
 
